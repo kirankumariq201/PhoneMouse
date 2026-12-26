@@ -13,17 +13,30 @@ Each pairing session generates a fresh P-256 key and self-signed certificate usi
 
 The user transfers the code directly between their own screens. The Android client validates the pin and certificate dates before sending the last eight characters through TLS 1.2 or 1.3. The receiver compares the secret with a constant-time comparison. On a failed handshake, check the code and clocks. Never bypass the certificate check. The phone does not persist the code to app storage. The terminal may retain it in scrollback even after it expires.
 
+### Keyboard security check
+
+Run `python -m unittest discover -s windows -v` from the project root with the receiver dependencies installed. The test `test_keyboard_requires_tls_and_pairing_before_input` starts a loopback receiver with a recording callback. It sends the same harmless edit and text frames through four paths.
+
+| Connection | Expected result |
+| --- | --- |
+| Plain TCP | Reject before command handling |
+| TLS with no pairing message | Reject |
+| TLS with an incorrect secret | Reject |
+| TLS with the session pin verified by the client and the correct secret | Deliver “Hi” once |
+
+The first three attempts must leave **all** input callbacks untouched. This checks authentication and encryption enforcement in the receiver. It does not exercise the physical phone, the real Windows desktop, or an external network. Keep the QR code and secret off recordings and out of bug reports.
+
 ## QR transfer
 
-Version 0.6 keeps the v0.5 network protocol. The QR carries exactly `PHONEMOUSE:1:<private IPv4>:<32 uppercase Base32 characters>`. The scanner rejects other versions, extra fields, web links, noncanonical addresses and malformed codes. The app asks for confirmation after decoding. It uses a fixed TCP port and the same certificate check and token as manual pairing. Anyone able to photograph a live QR may be able to pair, so keep the screen private.
+Mouse Mobile 0.7 keeps the network protocol and QR prefix used by PhoneMouse 0.6. The QR carries exactly `PHONEMOUSE:1:<private IPv4>:<32 uppercase Base32 characters>`. The scanner rejects other versions, extra fields, web links, noncanonical addresses and malformed codes. The app asks for confirmation after decoding. It uses a fixed TCP port and the same certificate check and token as manual pairing. Anyone able to photograph a live QR may be able to pair, so keep the screen private.
 
 The portable app packages Python, tkinter, cryptography and Segno. Build on Windows from the `windows` folder after installing requirements with Python 3.12.
 
 ```powershell
 python -m pip install --only-binary=:all: pyinstaller==6.22.3
-python -m PyInstaller --clean --noconfirm --onedir --noupx --windowed --name PhoneMouse desktop.py
-Copy-Item START-HERE.txt dist/PhoneMouse/
-Start-Process -FilePath .\dist\PhoneMouse\PhoneMouse.exe -ArgumentList '--self-test' -PassThru -Wait
+python -m PyInstaller --clean --noconfirm --onedir --noupx --windowed --name MouseMobile --icon mouse-mobile.ico --add-data "mark.png:." desktop.py
+Copy-Item START-HERE.txt dist/MouseMobile/
+Start-Process -FilePath .\dist\MouseMobile\MouseMobile.exe -ArgumentList '--self-test' -PassThru -Wait
 ```
 
 The self-test expects exit code zero. It opens a hidden window, generates an ephemeral certificate, displays and clears a QR image in the widget tree, then exits. It does not start a network listener, register the emergency shortcut or send Windows input.
@@ -56,6 +69,8 @@ The receiver accepts only integer movements from −200 to 200 on each axis. It 
 
 ## Automated checks
 
+For [the 0.7 test build](https://github.com/kirankumariq201/PhoneMouse/commit/8a67207b072cd41a95c88bcc7389ab6cb21ed28d), the [Windows run](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51940796071) passed 25 tests and the packaged receiver self-test. The [Android run](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51940796082) passed 24 JVM tests with none skipped and verified the debug APK signature. The hardware checklist below is still open.
+
 - Windows CI runs Python unit tests, including a TLS loopback test, keyboard opt-in checks, text validation, Unicode event batches, drag release and rate limits. The native ABI test substitutes a recording function for SendInput, so it cannot move the runner's mouse.
 - Android CI runs Kotlin JVM tests, including successful and rejected connections to a Python fixture on loopback. It checks movement, buttons, scrolling, shortcuts, Telugu, emoji, maximum-size drafts, Enter, disabled typing and a simulated window change with explicit resume. Gesture and editing tests cover taps, drag cancellation, repeat timing, multi-stroke selection, arrow mappings, line limits and queue ordering.
 - Android CI also decodes grayscale QR pixels from the Python encoder at four rotations and checks invalid payloads. These tests cannot reproduce glare, camera focus or phone-specific permission dialogs.
@@ -65,7 +80,7 @@ The receiver accepts only integer movements from −200 to 200 on each axis. It 
 
 Record observations without IP addresses, codes or screenshots of the pairing screen.
 
-- [ ] Extract the portable ZIP on a Windows PC without Python and launch PhoneMouse.exe. Check readable sizing at 100%, 125% and 150% display scaling.
+- [ ] Extract the portable ZIP on a Windows PC without Python and launch MouseMobile.exe. Check the M² icon, status text and readable sizing at 100%, 125% and 150% display scaling.
 - [ ] Test a real QR with the phone upright and sideways. Verify the camera indicator turns off after scan, cancel, timeout and leaving the app. Decline camera access and confirm manual pairing works.
 - [ ] Cancel the address confirmation. Check that the laptop keeps waiting. Connect, then check that the QR disappears. Stop, start again and verify the code has changed.
 - [ ] Test the emergency stop in two consecutive sessions. Check both the private Wi-Fi and personal hotspot paths.

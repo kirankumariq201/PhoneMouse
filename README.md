@@ -1,35 +1,41 @@
-# PhoneMouse
+<img src="brand/mouse-mobile.svg" width="88" alt="M² logo">
 
-**Point, select and rewrite from your phone.** PhoneMouse turns Android into a Windows touchpad and keyboard over private Wi-Fi or a personal hotspot. Highlight words without dragging, review a replacement with your usual phone keyboard and insert it into your document. No PhoneMouse account, ads or clipboard sync.
+# Mouse Mobile
 
-Version 0.6 adds a **portable Windows app** with a connection window and **offline QR pairing**. The manual address and code still work. See [how it compares with seven alternatives](COMPARISON.md).
+**Edit Windows documents from your phone.**
 
-**Upgrading from 0.5?** Stop the old receiver with **Ctrl+C** and extract the new portable ZIP into a fresh folder. Install the new APK for **Scan QR**. If Android reports a signing conflict, verify the download and uninstall only the previous PhoneMouse test app before installing this one. Manual pairing still works between v0.5 and v0.6.
+Use your Android keyboard to replace a word in a Windows document. Select it with the arrow controls, review your replacement in **Draft** and tap **Insert**. Switch back to the touchpad to point, click and scroll. [Try the Notepad exercise](#quick-notepad-test-for-returning-users) or [compare the editing experience](COMPARISON.md).
+
+**Mouse Mobile 0.7** is the new name for PhoneMouse. Look for the mint **M²** icon on both devices. The GitHub address, Android app ID and QR format are unchanged. [Logo PNG](brand/mouse-mobile.png) · [Vector SVG](brand/mouse-mobile.svg)
+
+**Before typing**, use a trusted private network and keep the QR or manual code secret. The phone verifies the laptop certificate and the receiver requires a one-time pairing secret over TLS 1.2 or 1.3. Use only sample text for testing. Avoid passwords and sensitive documents. [See what the security tests cover](TESTING.md#keyboard-security-check).
+
+**Upgrading from PhoneMouse 0.6?** Close the old receiver, extract the new portable ZIP into a fresh folder and install the new APK. If Android reports a signing conflict, verify the download first. Uninstall only the previous PhoneMouse test app, then install the new APK. Uninstalling clears local app settings.
 
 ## Downloads
 
 **Sign in to GitHub in your browser on each device.** For the simplest setup, get the portable ZIP on your laptop and the Android ZIP on your phone. **Code → Download ZIP** is the source project.
 
-| Device | Download v0.6 | File to open after extraction |
+| Device | Download v0.7 | File to open after extraction |
 | --- | --- | --- |
-| Windows laptop | [Portable Windows ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51938696574/artifacts/17908840345) | `PhoneMouse.exe` |
-| Android phone | [Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51939446459/artifacts/17909176358) | `app-debug.apk` |
-| Windows with Python (optional) | [Windows source ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51938696574/artifacts/17908207356) | `Start-PhoneMouse.cmd` |
+| Windows laptop | [Portable Windows ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51940796071/artifacts/17909825617) | `MouseMobile.exe` |
+| Android phone | [Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51940796082/artifacts/17909541378) | `app-debug.apk` |
+| Windows with Python (optional) | [Windows source ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51940796071/artifacts/17909735630) | `Start-MouseMobile.cmd` |
 
 These GitHub Actions downloads expire on **9 January 2027**. If a link fails, check that you are signed in, then see [How to get a fresh download](#how-to-get-a-fresh-download).
 
 <details>
-<summary>Verify the v0.6 downloads with SHA-256</summary>
+<summary>Verify the v0.7 downloads with SHA-256</summary>
 
 If you want to check a file on Windows, open PowerShell in its folder and run `Get-FileHash .\app-debug.apk` or use the ZIP filename. Compare the full value with the corresponding row.
 
 | File | SHA-256 |
 | --- | --- |
-| Portable Windows ZIP | `6fea5fdec7c4456c76a11dc5ab72a73cae58118385ccc4c4ee1f6bbf60a6860f` |
-| Extracted PhoneMouse.exe | `cc6df7c1b8babd6dffbeefd7ad57d2c81ee312fe1542c87fbdd0d63e3294ce4a` |
-| Android ZIP | `1120a6d7cf0546d6ecba54eface75e3c3c127ca23c38827aac9f06ec43fd1434` |
-| Extracted app-debug.apk | `2db53e67c5e2b601d2e24608ce7f5b77ff82dc78351356ff818f8712f2d372ca` |
-| Windows source ZIP | `da5f3234b325138e58b6f87b1e77c158d1a69c236b4c25a0280e403543875a22` |
+| Portable Windows ZIP | `0061e08b3b2e4fec99ad1bc781a41a25759ece2ace602f8f323cc7e257415acd` |
+| Extracted MouseMobile.exe | `33d424d185cece73f82e537ee235d74c07ba9d1b855666a5cc72981de4baea95` |
+| Android ZIP | `666578260a3be87c91872ab5dcc58221e8ea27e51947cd4dd67788ed8877812e` |
+| Extracted app-debug.apk | `423f6083ac6a3c5d176e3e6d1d5748cecdf4abb33eba8f6b18e0ea17e93b330f` |
+| Windows source ZIP | `9db298d2088714a21ee2ee425f20aa0b1d0a04a5efb951f8b624b3c6e68be1c0` |
 
 </details>
 
@@ -51,19 +57,19 @@ Use a 64-bit Windows PC and Android 10 or newer. Join the **same trusted private
 1. On the phone, download the **Android app ZIP** above. Open **Files** or **File Manager → Downloads**.
 2. Tap the ZIP, choose **Extract** or **Unzip**, open the extracted folder and tap `app-debug.apk`. Choose **Install**. This is a debug build for testing.
 3. If Android asks for permission to install apps from this source, allow it only for the file manager you used and only if you trust this build. Turn that permission back off afterwards. Keep Play Protect enabled.
-4. Open **PhoneMouse**. Leave it on **Pair your laptop**. Start the laptop receiver only when you are ready to enter the code.
+4. Open **Mouse Mobile**. Leave it on **Pair your laptop**. Start the laptop receiver only when you are ready to enter the code.
 
-### 2. Start PhoneMouse on the laptop
+### 2. Start Mouse Mobile on the laptop
 
 1. Open **File Explorer → Downloads**. Right-click the **portable Windows ZIP → Extract All → Extract**.
-2. Open the extracted folder and double-click **PhoneMouse.exe**. Keep the **_internal** folder next to it. No administrator rights or driver installation are needed. This test build is unsigned. If Windows blocks it, keep protection enabled and use the [Python source option](#optional-python-launcher).
+2. Open the extracted folder and double-click **MouseMobile.exe**. Keep the **_internal** folder next to it. No administrator rights or driver installation are needed. This test build is unsigned. If Windows blocks it, keep protection enabled and use the [Python source option](#optional-python-launcher).
 3. Check **Laptop IPv4 address**. If several addresses appear, press **Windows + R**, type `cmd`, press **Enter** and run `ipconfig`. Choose the address under **Wireless LAN adapter Wi-Fi**. You can also type it. Avoid VPN and virtual adapters.
 4. Select **Touchpad + keyboard** for the full controls or **Touchpad only** for pointer input and the four shortcuts. If Windows Firewall prompts, allow only your trusted private network. Keep the firewall on.
 
 ### 3. Scan and confirm
 
 1. Keep the QR code private and point the phone only at your own laptop. The QR contains the full one-time pairing secret.
-2. In PhoneMouse on the phone, tap **Scan QR**. Allow the camera only while using the app or for this one use. Fit the whole square and its white border in the preview.
+2. In Mouse Mobile on the phone, tap **Scan QR**. Allow the camera only while using the app or for this one use. Fit the whole square and its white border in the preview.
 3. Confirm the address matches the laptop and tap **Connect**. The desktop app hides the QR after pairing. Keep both apps running. You can minimize the Windows window.
 4. To skip camera access, leave the scanner closed and use the fields below **Or enter manually**. Tap **Connect** once both fields are complete.
 
@@ -77,11 +83,11 @@ Use a 64-bit Windows PC and Android 10 or newer. Join the **same trusted private
 1. Wait for **Connected** on both devices. Try the [Notepad test](#quick-notepad-test-for-returning-users).
 2. Tap **Disconnect** on Android or **Stop and disconnect** on Windows. **Ctrl+Alt+F10** is an emergency stop when shown. The terminal version also accepts **Ctrl+C**.
 
-Each code expires after five minutes of waiting, five unsuccessful connections or one connected session. Switching away from PhoneMouse or locking the phone can end the session. Rotation should keep the connection and release any active drag. To reconnect, choose the mode again on Windows and scan the fresh QR.
+Each code expires after five minutes of waiting, five unsuccessful connections or one connected session. Switching away from Mouse Mobile or locking the phone can end the session. Rotation should keep the connection and release any active drag. To reconnect, choose the mode again on Windows and scan the fresh QR.
 
 ### Optional Python launcher
 
-If you prefer the source version, install Python 3.11 or 3.12 with Tcl/Tk and extract the entire Windows source ZIP. Run **Start-PhoneMouse.cmd**. The first run downloads dependencies. Press **5** to open the QR window, **2** to test a single pointer movement locally, **1** for terminal pairing with typing, or **4** for terminal pairing with only the touchpad and four shortcuts. **3** exits.
+If you prefer the source version, install Python 3.11 or 3.12 with Tcl/Tk and extract the entire Windows source ZIP. Run **Start-MouseMobile.cmd**. The first run downloads dependencies. Press **5** to open the QR window, **2** to test a single pointer movement locally, **1** for terminal pairing with typing, or **4** for terminal pairing with only the touchpad and four shortcuts. **3** exits.
 
 ## Touchpad controls
 
@@ -123,7 +129,7 @@ The arrow controls edit the Windows document, even in Draft. The phone keyboard 
 
 ### What the window check protects
 
-When you tap **Keyboard**, the receiver remembers the current foreground window identity locally. If a check finds a different window, PhoneMouse pauses. Return to the original window and choose **Resume**. To change the destination, finish or discard your draft, tap **Close**, focus the new document and reopen **Keyboard**.
+When you tap **Keyboard**, the receiver remembers the current foreground window identity locally. If a check finds a different window, Mouse Mobile pauses. Return to the original window and choose **Resume**. To change the destination, finish or discard your draft, tap **Close**, focus the new document and reopen **Keyboard**.
 
 The check covers the keyboard panel. Touchpad buttons still work in whichever window is active. Windows can change focus between a check and input, and different tabs or fields can share the same window. Check the caret and your last few letters after interruptions. Live input may be dropped. Temporary drafts can be lost if you close the panel or disconnect. Windows input acceptance cannot confirm that an app displayed the text.
 
@@ -131,9 +137,9 @@ Avoid passwords, sensitive text and command prompts. Use a keyboard you trust an
 
 ### How to get a fresh download
 
-Open the [Windows builds](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/windows.yml) or [Android builds](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/build.yml). Select the latest successful run on `main` and scroll to **Artifacts**. Click **PhoneMouse-Windows-Portable** or **PhoneMouse-Android-debug**. The smaller **PhoneMouse-Windows** package requires Python.
+Open the [Windows builds](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/windows.yml) or [Android builds](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/build.yml). Select the latest successful run on `main` and scroll to **Artifacts**. Click **MouseMobile-Windows-Portable** or **MouseMobile-Android-debug**. The smaller **MouseMobile-Windows** package requires Python.
 
-If all downloads have expired, a maintainer can select **Run workflow → main → Run workflow** on the relevant workflow page. Each new download lasts 14 days. Clean Android builds can use different debug signing keys. If an update is incompatible, verify its source before uninstalling only the previous PhoneMouse test app. You can also [build from source](#build-from-source).
+If all downloads have expired, a maintainer can select **Run workflow → main → Run workflow** on the relevant workflow page. Each new download lasts 14 days. Clean Android builds can use different debug signing keys. If an update is incompatible, verify its source before uninstalling only your earlier PhoneMouse or Mouse Mobile test app. You can also [build from source](#build-from-source).
 
 ### Troubleshooting
 
@@ -145,7 +151,7 @@ If all downloads have expired, a maintainer can select **Run workflow → main �
 | Address already in use | Stop the old receiver that uses TCP 5050. |
 | Connection works but the pointer stays still | Use a normal desktop window. Move away from the screen edge. Check the local test and receiver messages. Windows can block input into elevated apps or the lock screen. |
 | No Keyboard button | Stop the receiver, choose **Touchpad + keyboard** and pair again. |
-| No QR code | Use **PhoneMouse.exe** or option **5** in the v0.6 source launcher. Select a mode. |
+| No QR code | Use **MouseMobile.exe** or option **5** in the v0.7 source launcher. Select a mode. |
 | Scan fails | Keep all four corners visible and avoid glare. The scanner closes after a minute. Try again or use the manual fields. |
 | Typing paused | Return to the original window, release physical Ctrl, Alt, Shift and Windows keys, then tap **Resume**. A closed or unavailable window requires reopening the keyboard. |
 | Typing is delayed or words repeat | Try **Draft → Insert** in Notepad. Release modifier keys on the laptop. Some phone keyboards and Windows apps handle composed text differently. |
@@ -176,10 +182,10 @@ The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. To use **Run*
 ## Privacy, limits and removal
 
 - Runtime traffic is a direct TLS connection over local TCP port 5050. Android requests network access for this connection. There is no account, advertising, analytics or cloud relay. First-time builds and source dependency setup require internet access.
-- Camera access is optional and requested only for Scan QR. CameraX supplies grayscale frames to a local ZXing decoder. PhoneMouse does not save photos or upload frames. The Windows QR is generated in memory using Segno. Manual pairing works with camera access denied.
+- Camera access is optional and requested only for Scan QR. CameraX supplies grayscale frames to a local ZXing decoder. Mouse Mobile does not save photos or upload frames. The Windows QR is generated in memory using Segno. Manual pairing works with camera access denied.
 - Both pairing methods use the same short-lived code to authenticate the laptop certificate and the phone holding the code. No device identity or pairing database is retained. Anyone with the current code and network access can try to pair. Keep the QR and code out of screenshots.
 - The receiver runs in the foreground. It limits frame size, movement range, message rate, authentication attempts and idle time. It accepts a single session. A local peer could exhaust the pairing attempts. This prototype has not had an independent security review.
-- Text goes through the same paired TLS connection. PhoneMouse does not log typed text, read either clipboard, install a keyboard service or receive input from other phone apps. Drafts are temporary. Windows receives only the fixed actions and validated text. The receiver has no command execution endpoint. A paired device can still type into any focused application, so keep it under your control.
+- Text goes through the same paired TLS connection. Mouse Mobile does not log typed text, read either clipboard, install a keyboard service or receive input from other phone apps. Drafts are temporary. Windows receives only the fixed actions and validated text. The receiver has no command execution endpoint. A paired device can still type into any focused application, so keep it under your control.
 - The phone keeps the screen on while connected. No service starts at boot. Air mouse, discovery, reconnection, Bluetooth and USB modes remain future work.
 - To remove, close the receiver, delete its folder including `.venv`, uninstall the Android app and remove only any firewall exception you added exclusively for this test.
 
