@@ -62,10 +62,34 @@ class MainActivity : ComponentActivity() {
     private var ip by mutableStateOf("")
     private var code by mutableStateOf("")
 
+    override fun onRetainCustomNonConfigurationInstance(): Any? = active
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        (lastCustomNonConfigurationInstance as? Session)?.let { session ->
+            active = session
+            connected = session.isConnected
+            busy = !session.isConnected
+            if (session.isConnected) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            session.setCallbacks(connected = {
+                runOnUiThread {
+                    if (active === session) {
+                        connected = true
+                        busy = false
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+            }, failed = { reason ->
+                runOnUiThread {
+                    if (active === session) {
+                        disconnect(clear = false)
+                        message = reason
+                    }
+                }
+            })
+        }
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Night else Day) {
                 Surface(Modifier.fillMaxSize()) {
@@ -96,7 +120,7 @@ class MainActivity : ComponentActivity() {
         message = ""
         val session = Session()
         active = session
-        session.start(address, code, connected = {
+        session.setCallbacks(connected = {
             runOnUiThread {
                 if (active === session) {
                     connected = true
@@ -113,6 +137,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+        session.start(address, code)
     }
 
     private fun disconnect(clear: Boolean = true) {
@@ -125,10 +150,9 @@ class MainActivity : ComponentActivity() {
         old?.close()
     }
 
-    override fun onPause() {
-        if (active != null) message = "Session stopped. Restart the receiver for a fresh code."
-        disconnect()
-        super.onPause()
+    override fun onDestroy() {
+        if (isFinishing) disconnect()
+        super.onDestroy()
     }
 }
 
