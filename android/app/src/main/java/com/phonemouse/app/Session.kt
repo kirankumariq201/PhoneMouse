@@ -216,7 +216,7 @@ internal class Session : AutoCloseable {
                 if (running) failed(when {
                     paired -> "Connection lost. Restart the receiver for a new code."
                     e is SSLException -> "Couldn’t verify the laptop. Check the code and device clocks."
-                    e is EOFException -> "Pairing rejected. Check the code and use the Windows 0.5 receiver."
+                    e is EOFException -> "Pairing rejected. Check the code and use the Windows 0.6 receiver."
                     e is ConnectException || e is SocketTimeoutException ->
                         "Laptop unreachable. Check Wi-Fi, the IPv4 address and receiver."
                     else -> "Couldn’t connect. Check the network and Windows receiver version."

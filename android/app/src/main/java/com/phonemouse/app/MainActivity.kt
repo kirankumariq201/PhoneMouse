@@ -83,6 +83,8 @@ class PadModel : ViewModel() {
     var message by mutableStateOf("")
     var ip by mutableStateOf("")
     var code by mutableStateOf("")
+    internal var pendingScan by mutableStateOf<Pairing?>(null)
+    var scanning by mutableStateOf(false)
     var manual by mutableStateOf(false)
     var speed by mutableFloatStateOf(1f)
 
@@ -113,6 +115,8 @@ class PadModel : ViewModel() {
     }
 
     fun disconnect(clear: Boolean = true) {
+        scanning = false
+        pendingScan = null
         val old = active
         active = null
         connected = false
@@ -160,13 +164,7 @@ class MainActivity : ComponentActivity() {
                                 model.manual = requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             }
                         } else {
-                            Column(Modifier.widthIn(max = 600.dp).padding(horizontal = 22.dp, vertical = 10.dp)) {
-                                Header(false, model.busy)
-                                PairForm(model.ip, model.code, model.busy, model.message,
-                                    { model.ip = it; model.message = "" },
-                                    { model.code = it; model.message = "" },
-                                    { model.connect() }, { model.disconnect() })
-                            }
+                            PairingScreen(this@MainActivity, model)
                         }
                     }
                 }
@@ -184,7 +182,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Header(connected: Boolean, busy: Boolean) {
+internal fun Header(connected: Boolean, busy: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(32.dp).background(colors.primary, RoundedCornerShape(10.dp))) {
@@ -207,9 +205,9 @@ private fun Header(connected: Boolean, busy: Boolean) {
 }
 
 @Composable
-private fun PairForm(
+internal fun PairForm(
     ip: String, code: String, busy: Boolean, message: String, changeIp: (String) -> Unit,
-    changeCode: (String) -> Unit, connect: () -> Unit, cancel: () -> Unit
+    changeCode: (String) -> Unit, connect: () -> Unit, cancel: () -> Unit, scan: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val validIp = privateIp(ip) != null
@@ -219,9 +217,27 @@ private fun PairForm(
         Text("Pair your laptop", style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
         Spacer(Modifier.height(10.dp))
-        Text("Join the same private Wi-Fi and start PhoneMouse on Windows.",
+        Text("Use the same private Wi-Fi or hotspot. Start PhoneMouse on your laptop.",
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = scan, enabled = !busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {
+            Text("Scan QR", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("Scanned on this phone. Camera access is optional.",
+            modifier = Modifier.padding(top = 7.dp), color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall)
+        if (busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 14.dp))
+            TextButton(onClick = cancel) { Text("Cancel pairing") }
+        }
+        if (message.isNotBlank()) Text(message, color = colors.error, modifier = Modifier.padding(top = 12.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            HorizontalDivider(Modifier.weight(1f))
+            Text("Or enter manually", Modifier.padding(horizontal = 12.dp),
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+            HorizontalDivider(Modifier.weight(1f))
+        }
         OutlinedTextField(
             value = ip, onValueChange = { value ->
                 if (value.length <= 15 && value.all { it in '0'..'9' || it == '.' }) changeIp(value)
@@ -255,7 +271,6 @@ private fun PairForm(
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         }
-        if (message.isNotBlank()) Text(message, color = colors.error, modifier = Modifier.padding(top = 12.dp))
         if (ip.isNotEmpty() && !validIp && ready) {
             Text("Use the private IPv4 address shown by the receiver.", color = colors.error)
         }
@@ -267,7 +282,7 @@ private fun PairForm(
             Text(if (busy) "Cancel pairing" else "Connect", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(18.dp))
-        Text("PhoneMouse 0.5 • Use the Windows 0.5 receiver. Leaving the app ends the session.",
+        Text("PhoneMouse 0.6 • Leaving the app ends the session.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     }
 }

@@ -8,6 +8,14 @@ from threading import Event
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "windows"))
 from receiver import handle, new_session
 
+if sys.argv[1] == "qr":
+    from pairing import pairing_qr
+    # Fixed, non-secret test pattern. The Kotlin decoder receives only grayscale pixels.
+    qr = pairing_qr("10.232.162.154", "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+    for row in qr.matrix_iter(scale=6, border=4):
+        sys.stdout.buffer.write(bytes(0 if dot else 255 for dot in row))
+    sys.exit(0)
+
 with socket.socket() as server:
     server.bind(("127.0.0.1", 0))
     server.settimeout(10)
