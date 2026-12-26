@@ -13,10 +13,10 @@ if errorlevel 1 (
     "%PY%" -m pip install --disable-pip-version-check --only-binary=:all: -r requirements.txt
     if errorlevel 1 goto fail
 )
-"%PY%" -m unittest discover -s . -p test_receiver.py
+"%PY%" -m unittest discover -b -s . -p test_receiver.py
 if errorlevel 1 goto fail
 echo.
-echo PhoneMouse   /   Wi-Fi movement test
+echo PhoneMouse   /   0.3 Wi-Fi touchpad
 echo 1. Start receiver on a private network
 echo 2. Test SendInput locally
 echo 3. Exit

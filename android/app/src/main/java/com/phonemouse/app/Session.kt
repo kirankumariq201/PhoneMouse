@@ -22,6 +22,11 @@ internal class MotionBuffer {
     }
 
     @Synchronized
+    fun flushInto(other: MotionBuffer) {
+        other.add(x, y)
+    }
+
+    @Synchronized
     fun take(): Pair<Int, Int> {
         val dx = x.toInt()
         val dy = y.toInt()
@@ -31,54 +36,89 @@ internal class MotionBuffer {
     }
 }
 
+internal enum class Action(val wire: String) {
+    LEFT("left"), RIGHT("right"), DOWN("down"), UP("up"),
+    COPY("copy"), PASTE("paste"), DELETE("delete"), BACKSPACE("backspace")
+}
+
+internal sealed interface Command {
+    class Motion(val delta: MotionBuffer = MotionBuffer()) : Command
+    class Wheel(var steps: Int) : Command
+    class Button(val key: Action) : Command
+}
+
+/** Only adjacent pointer samples merge. A click or drag boundary always keeps its order. */
+internal class Inputs {
+    private val queue = ArrayDeque<Command>()
+
+    @Synchronized fun add(event: Command): Boolean {
+        val tail = queue.lastOrNull()
+        if (event is Command.Wheel && tail is Command.Wheel) {
+            tail.steps = (tail.steps + event.steps).coerceIn(-6, 6)
+            return true
+        }
+        if (queue.size >= 24) return false
+        queue.addLast(event)
+        return true
+    }
+
+    @Synchronized fun move(x: Float, y: Float): Boolean {
+        val motion = queue.lastOrNull() as? Command.Motion ?: Command.Motion().also {
+            if (!add(it)) return false
+        }
+        motion.delta.add(x, y)
+        return true
+    }
+
+    @Synchronized fun drain(): List<Command> = queue.toList().also { queue.clear() }
+}
+
 internal class Session : AutoCloseable {
     private val transport = Transport()
-    private val motion = MotionBuffer()
+    private val inputs = Inputs()
     private val wake = ArrayBlockingQueue<Unit>(1)
-    @Volatile private var paired = false
-    @Volatile private var started = false
-    @Volatile private var onConnected: (() -> Unit)? = null
-    @Volatile private var onFailed: ((String) -> Unit)? = null
-
-    val isConnected: Boolean get() = paired
-
-    fun setCallbacks(connected: () -> Unit, failed: (String) -> Unit) {
-        onConnected = connected
-        onFailed = failed
-        if (paired) connected()
-    }
     @Volatile private var running = true
+    @Volatile private var overflow = false
 
-    fun move(dx: Float, dy: Float) {
-        if (running) {
-            motion.add(dx, dy)
-            wake.offer(Unit)
-        }
+    fun move(dx: Float, dy: Float) = signal(inputs.move(dx, dy))
+    fun action(key: Action) = signal(inputs.add(Command.Button(key)))
+    fun scroll(steps: Int) = signal(inputs.add(Command.Wheel(steps.coerceIn(-6, 6))))
+
+    private fun signal(accepted: Boolean) {
+        if (!accepted) overflow = true
+        wake.offer(Unit)
     }
 
-    @Synchronized
-    fun start(address: InetAddress, code: String) {
-        if (started) return
-        started = true
+    fun start(address: InetAddress, code: String, ready: () -> Unit, failed: (String) -> Unit) {
         thread(name = "PhoneMouse", isDaemon = true) {
+            var paired = false
             try {
                 transport.connect(address, code)
                 if (!running) return@thread
                 paired = true
-                onConnected?.invoke()
+                ready()
                 var nextPing = System.nanoTime() + 1_000_000_000L
-                var lastMove = System.nanoTime() - 16_000_000L
+                var nextFrame = System.nanoTime()
+                val residual = MotionBuffer()
                 while (running) {
                     val wait = (nextPing - System.nanoTime()).coerceAtLeast(0L)
                     if (wake.poll(wait, TimeUnit.NANOSECONDS) != null) {
-                        val delay = 16_000_000L - (System.nanoTime() - lastMove)
-                        if (delay > 0L) TimeUnit.NANOSECONDS.sleep(delay)
-                        val (dx, dy) = motion.take()
-                        if (!running) break
-                        if (dx != 0 || dy != 0) {
-                            transport.move(dx, dy)
-                            lastMove = System.nanoTime()
+                        val delay = nextFrame - System.nanoTime()
+                        if (delay > 0) TimeUnit.NANOSECONDS.sleep(delay)
+                        check(!overflow)
+                        for (command in inputs.drain()) {
+                            if (!running) return@thread
+                            when (command) {
+                                is Command.Motion -> {
+                                    command.delta.flushInto(residual)
+                                    val (x, y) = residual.take()
+                                    if (x != 0 || y != 0) transport.move(x, y)
+                                }
+                                is Command.Button -> transport.action(command.key)
+                                is Command.Wheel -> if (command.steps != 0) transport.scroll(command.steps)
+                            }
                         }
+                        nextFrame = System.nanoTime() + 16_000_000L
                     }
                     if (running && System.nanoTime() >= nextPing) {
                         transport.ping()
@@ -86,16 +126,14 @@ internal class Session : AutoCloseable {
                     }
                 }
             } catch (e: Exception) {
-                if (running) {
-                    onFailed?.invoke(when {
-                        paired -> "Connection lost. Restart the receiver for a new code."
-                        e is SSLException -> "Couldn’t verify the laptop. Check the code and device clocks."
-                        e is EOFException -> "Pairing rejected. Check the code or restart the receiver."
-                        e is ConnectException || e is SocketTimeoutException ->
-                            "Laptop unreachable. Check Wi-Fi, the IPv4 address and receiver."
-                        else -> "Couldn’t connect. Check the private network and receiver."
-                    })
-                }
+                if (running) failed(when {
+                    paired -> "Connection lost. Restart the receiver for a new code."
+                    e is SSLException -> "Couldn’t verify the laptop. Check the code and device clocks."
+                    e is EOFException -> "Pairing rejected. Check the code and use the Windows 0.3 receiver."
+                    e is ConnectException || e is SocketTimeoutException ->
+                        "Laptop unreachable. Check Wi-Fi, the IPv4 address and receiver."
+                    else -> "Couldn’t connect. Check the network and Windows receiver version."
+                })
             } finally {
                 close()
             }

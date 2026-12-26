@@ -1,6 +1,13 @@
 package com.phonemouse.app
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,57 +61,101 @@ private val Day = lightColorScheme(
     outline = Color(0xFF6A7D80)
 )
 
-class MainActivity : ComponentActivity() {
-    private var active: Session? = null
-    private var connected by mutableStateOf(false)
-    private var busy by mutableStateOf(false)
-    private var message by mutableStateOf("")
-    private var ip by mutableStateOf("")
-    private var code by mutableStateOf("")
+class PadModel : ViewModel() {
+    private val ui = Handler(Looper.getMainLooper())
+    internal var active: Session? = null
+        private set
+    var connected by mutableStateOf(false)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var message by mutableStateOf("")
+    var ip by mutableStateOf("")
+    var code by mutableStateOf("")
+    var manual by mutableStateOf(false)
+    var speed by mutableFloatStateOf(1f)
 
-    override fun onRetainCustomNonConfigurationInstance(): Any? = active
+    fun connect() {
+        if (active != null) return
+        val address = privateIp(ip) ?: return
+        if (!validCode(code)) return
+        busy = true
+        message = ""
+        val client = Session()
+        active = client
+        client.start(address, code, ready = {
+            ui.post {
+                if (active === client) {
+                    connected = true
+                    busy = false
+                    code = ""
+                }
+            }
+        }, failed = { reason ->
+            ui.post {
+                if (active === client) {
+                    disconnect(clear = false)
+                    message = reason
+                }
+            }
+        })
+    }
+
+    fun disconnect(clear: Boolean = true) {
+        val old = active
+        active = null
+        connected = false
+        busy = false
+        if (clear) code = ""
+        old?.close()
+    }
+
+    override fun onCleared() {
+        disconnect()
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    private val model by lazy { ViewModelProvider(this)[PadModel::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        (lastCustomNonConfigurationInstance as? Session)?.let { session ->
-            active = session
-            connected = session.isConnected
-            busy = !session.isConnected
-            if (session.isConnected) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            session.setCallbacks(connected = {
-                runOnUiThread {
-                    if (active === session) {
-                        connected = true
-                        busy = false
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    }
-                }
-            }, failed = { reason ->
-                runOnUiThread {
-                    if (active === session) {
-                        disconnect(clear = false)
-                        message = reason
-                    }
-                }
-            })
-        }
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Night else Day) {
+                LaunchedEffect(model.connected) {
+                    if (!model.connected && model.manual) {
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        model.manual = false
+                    }
+                }
                 Surface(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.safeDrawingPadding().imePadding()
-                            .widthIn(max = 600.dp).padding(horizontal = 22.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Header(connected, busy)
-                        if (connected) {
-                            Pad(ip, { dx, dy -> active?.move(dx, dy) }, { disconnect() })
+                    Box(Modifier.safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+                        val session = model.active
+                        if (model.connected && session != null) {
+                            DisposableEffect(session) {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+                            }
+                            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                            Controls(session, model) {
+                                requestedOrientation = when {
+                                    requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED ->
+                                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                }
+                                model.manual = requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
                         } else {
-                            PairForm(ip, code, busy, message,
-                                { ip = it; message = "" }, { code = it; message = "" },
-                                { connect() }, { disconnect() })
+                            Column(Modifier.widthIn(max = 600.dp).padding(horizontal = 22.dp, vertical = 10.dp)) {
+                                Header(false, model.busy)
+                                PairForm(model.ip, model.code, model.busy, model.message,
+                                    { model.ip = it; model.message = "" },
+                                    { model.code = it; model.message = "" },
+                                    { model.connect() }, { model.disconnect() })
+                            }
                         }
                     }
                 }
@@ -112,47 +163,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun connect() {
-        if (busy || active != null) return
-        val address = privateIp(ip) ?: return
-        if (!validCode(code)) return
-        busy = true
-        message = ""
-        val session = Session()
-        active = session
-        session.setCallbacks(connected = {
-            runOnUiThread {
-                if (active === session) {
-                    connected = true
-                    busy = false
-                    code = ""
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-            }
-        }, failed = { reason ->
-            runOnUiThread {
-                if (active === session) {
-                    disconnect(clear = false)
-                    message = reason
-                }
-            }
-        })
-        session.start(address, code)
-    }
-
-    private fun disconnect(clear: Boolean = true) {
-        val old = active
-        active = null
-        connected = false
-        busy = false
-        if (clear) code = ""
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        old?.close()
-    }
-
-    override fun onDestroy() {
-        if (isFinishing) disconnect()
-        super.onDestroy()
+    override fun onStop() {
+        if (!isChangingConfigurations) {
+            if (model.active != null) model.message = "Session ended. Restart the receiver for a new code."
+            model.disconnect()
+        }
+        super.onStop()
     }
 }
 
@@ -240,45 +256,157 @@ private fun PairForm(
             Text(if (busy) "Cancel pairing" else "Connect", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(18.dp))
-        Text("Only cursor movement is enabled. Leaving this app ends the session.",
+        Text("PhoneMouse 0.3 • Use the Windows 0.3 receiver. Leaving the app ends the session.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ColumnScope.Pad(ip: String, move: (Float, Float) -> Unit, stop: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    var speed by remember { mutableFloatStateOf(1f) }
-    val gain by rememberUpdatedState(speed * 1.65f / LocalDensity.current.density)
-    val shape = RoundedCornerShape(26.dp)
-    var contact by remember { mutableStateOf<Offset?>(null) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Touchpad", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f))
-        Text(ip, color = colors.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+private fun Controls(session: Session, model: PadModel, rotate: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
+        val wide = maxWidth > maxHeight && maxWidth >= 500.dp
+        if (wide) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    TouchArea(session, model.speed, wide)
+                    ClickBar(session)
+                }
+                Column(Modifier.width(224.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    Connection(model, rotate)
+                    Shortcuts(session)
+                    Speed(model)
+                    Exit(model)
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Connection(model, rotate)
+                TouchArea(session, model.speed, wide)
+                ClickBar(session)
+                Row(Modifier.fillMaxWidth().heightIn(max = (maxHeight * .42f).coerceAtMost(200.dp))
+                    .verticalScroll(rememberScrollState()).padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Speed(model)
+                        Exit(model)
+                    }
+                    Column(Modifier.weight(1.25f)) { Shortcuts(session) }
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun Connection(model: PadModel, rotate: () -> Unit) {
+    Row(Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        Text("Connected", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = rotate, contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Text(if (model.manual) "Auto" else "Rotate", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun Exit(model: PadModel) {
+    OutlinedButton(onClick = { model.disconnect() },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp), shape = RoundedCornerShape(14.dp)) {
+        Text("Disconnect")
+    }
+}
+
+@Composable
+private fun Speed(model: PadModel) {
+    Text("Speed  %.1f×".format(model.speed), style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(top = 4.dp))
+    Slider(value = model.speed, onValueChange = { model.speed = it }, valueRange = .5f..3f,
+        modifier = Modifier.semantics { contentDescription = "Pointer speed" })
+}
+
+@Composable
+private fun ClickBar(session: Session) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((key, label) in listOf(Action.LEFT to "Left click", Action.RIGHT to "Right click")) {
+            FilledTonalButton(onClick = { session.action(key) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp)) { Text(label) }
+        }
+    }
+}
+
+@Composable
+private fun Shortcuts(session: Session) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (pair in listOf(listOf(Action.COPY to "Copy", Action.PASTE to "Paste"),
+                listOf(Action.DELETE to "Delete", Action.BACKSPACE to "⌫"))) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((key, label) in pair) {
+                    val colors = MaterialTheme.colorScheme
+                    Button(onClick = { session.action(key) }, shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceVariant,
+                            contentColor = if (key == Action.DELETE) colors.error else colors.onSurface),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp).semantics {
+                            if (key == Action.BACKSPACE) contentDescription = "Backspace"
+                        }) {
+                        Text(label, fontSize = if (key == Action.BACKSPACE) 21.sp else 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.TouchArea(session: Session, speed: Float, wide: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val gain by rememberUpdatedState(speed * 1.65f)
+    val shape = RoundedCornerShape(22.dp)
+    var contact by remember { mutableStateOf<Offset?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    val density = LocalDensity.current.density
     Box(
         Modifier.fillMaxWidth().weight(1f).clip(shape).background(colors.surfaceVariant)
-            .border(1.dp, colors.primary.copy(alpha = .35f), shape)
-            .semantics { contentDescription = "Touchpad. Slide one finger to move the laptop cursor." }
-            .pointerInput(Unit) {
+            .border(if (dragging) 2.dp else 1.dp,
+                colors.primary.copy(alpha = if (dragging) 1f else .35f), shape)
+            .semantics { contentDescription = "Touchpad. Tap to click. Slide two fingers to scroll." }
+            .pointerInput(session, wide, density) {
                 awaitEachGesture {
-                    val start = awaitFirstDown(requireUnconsumed = false)
-                    var previous = start.position
-                    contact = previous
+                    val start = awaitFirstDown()
+                    start.consume()
+                    contact = start.position
+                    val gesture = Gesture(start.uptimeMillis,
+                        { x, y -> session.move(x * gain, y * gain) },
+                        session::scroll, session::action)
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.singleOrNull() ?: break
-                            if (change.id != start.id || !change.pressed) break
-                            val delta = change.position - previous
-                            previous = change.position
-                            contact = previous
-                            change.consume()
-                            if (delta != Offset.Zero) move(delta.x * gain, delta.y * gain)
+                            if (event.changes.any { it.isConsumed }) break
+                            val touches = event.changes.filter { it.pressed }
+                            val time = event.changes.first().uptimeMillis
+                            if (touches.isEmpty()) {
+                                gesture.finish(time)
+                                break
+                            }
+                            contact = touches.first().position
+                            // Ignore centroid jumps when a second finger touches or lifts.
+                            var delta = Offset.Zero
+                            if (event.changes.all { it.pressed && it.previousPressed }) {
+                                for (touch in touches) delta += touch.position - touch.previousPosition
+                                delta /= touches.size.toFloat()
+                            }
+                            gesture.sample(time, touches.size, delta.x / density, delta.y / density)
+                            dragging = gesture.dragging
+                            event.changes.forEach { it.consume() }
                         }
                     } finally {
+                        gesture.cancel()
                         contact = null
+                        dragging = false
                     }
                 }
             }, contentAlignment = Alignment.Center
@@ -287,7 +415,7 @@ private fun ColumnScope.Pad(ip: String, move: (Float, Float) -> Unit, stop: () -
             val step = 22.dp.toPx()
             for (x in 1..(size.width / step).toInt()) {
                 for (y in 1..(size.height / step).toInt()) {
-                    drawCircle(colors.onSurfaceVariant.copy(alpha = .18f), 1.dp.toPx(), Offset(x*step, y*step))
+                    drawCircle(colors.onSurfaceVariant.copy(alpha = .16f), 1.dp.toPx(), Offset(x*step, y*step))
                 }
             }
             contact?.let { here ->
@@ -295,19 +423,16 @@ private fun ColumnScope.Pad(ip: String, move: (Float, Float) -> Unit, stop: () -
                 drawCircle(colors.primary, 28.dp.toPx(), here, style = Stroke(2.dp.toPx()))
             }
         }
-        if (contact == null) Text("Slide one finger to move", color = colors.onSurfaceVariant,
-            modifier = Modifier.background(colors.surfaceVariant, shape).padding(12.dp))
-    }
-    Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Pointer speed", fontWeight = FontWeight.Medium)
-        Text("%.1f×".format(speed), color = colors.primary)
-    }
-    Slider(value = speed, onValueChange = { speed = it }, valueRange = .5f..3f)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(onClick = { move(120f, 0f) }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
-            Text("Test move →")
+        if (contact == null) {
+            Column(Modifier.background(colors.surfaceVariant, shape).padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Tap to click", fontWeight = FontWeight.SemiBold)
+                Text("Two fingers to scroll or right-click", style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+                Text("Hold, then slide to drag", style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+            }
         }
-        Button(onClick = stop, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Disconnect") }
     }
 }

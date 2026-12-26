@@ -1,4 +1,4 @@
-"""A single, foreground, movement-only PhoneMouse session over TLS."""
+"""A single, foreground, touchpad PhoneMouse session over TLS."""
 import argparse
 import base64
 import hmac
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event
 
-from native import Mouse, install_stop_hotkey
+from native import Mouse, SHORTCUTS, install_stop_hotkey
 
 PORT = 5050
 MAX_LINE = 512
@@ -135,6 +135,16 @@ def parse_command(frame, last):
         raise ValueError("Invalid sequence")
     if frame.get("type") == "ping" and set(frame) == {"type", "seq"}:
         return seq, None
+    if frame.get("type") == "action" and set(frame) == {"type", "seq", "name"}:
+        name = frame["name"]
+        if type(name) is str and (name in ("left", "right", "down", "up") or name in SHORTCUTS):
+            return seq, name
+        raise ValueError("Invalid action")
+    if frame.get("type") == "scroll" and set(frame) == {"type", "seq", "steps"}:
+        steps = frame["steps"]
+        if type(steps) is int and 1 <= abs(steps) <= 6:
+            return seq, steps
+        raise ValueError("Invalid scroll")
     if frame.get("type") != "move" or set(frame) != {"type", "seq", "dx", "dy"}:
         raise ValueError("Unknown command")
     dx, dy = frame["dx"], frame["dy"]
@@ -144,41 +154,64 @@ def parse_command(frame, last):
 
 
 class RateLimit:
-    def __init__(self):
-        self.allowance = 24.0
+    def __init__(self, burst=24., rate=120.):
+        self.burst, self.rate = burst, rate
+        self.allowance = burst
         self.previous = time.monotonic()
 
     def take(self):
         now = time.monotonic()
-        self.allowance = min(24., self.allowance + (now - self.previous) * 120.)
+        self.allowance = min(self.burst, self.allowance + (now - self.previous) * self.rate)
         self.previous = now
         if self.allowance < 1:
             raise ValueError("Rate limit")
         self.allowance -= 1
 
 
-def handle(conn, token, move, stop, paired, deadline):
+def handle(conn, token, move, stop, paired, deadline, action=None):
     frames = Frames(conn, stop)
     auth = frames.read(min(4, deadline - time.monotonic()))
+    upgraded = auth.get("protocol") == "pad3"
+    if upgraded:
+        del auth["protocol"]
     if stop.is_set() or time.monotonic() >= deadline or not authenticated(auth, token):
         raise ValueError("Authorization failed")
     paired.set()
-    conn.sendall(b'{"status":"ok"}\n')
-    print("Connected. Movement enabled.", flush=True)
+    conn.sendall(b'{"status":"pad3"}\n' if upgraded else b'{"status":"ok"}\n')
+    print("Connected. PhoneMouse 0.3 is ready.", flush=True)
     last, limit = 0, RateLimit()
-    while not stop.is_set():
-        frame = frames.read()
-        limit.take()
-        last, movement = parse_command(frame, last)
-        if stop.is_set():
-            return
-        if movement is not None:
-            move(*movement)
-        else:
-            conn.sendall(b'{"status":"pong"}\n')
+    discrete = RateLimit(8., 12.)
+    dragging = False
+    try:
+        while not stop.is_set():
+            frame = frames.read()
+            limit.take()
+            last, command = parse_command(frame, last)
+            if stop.is_set():
+                return
+            if command is None:
+                conn.sendall(b'{"status":"pong"}\\n')
+            elif isinstance(command, tuple):
+                move(*command)
+            elif not upgraded or action is None:
+                raise ValueError("Missing input adapter")
+            elif command == "up":
+                if dragging:
+                    action("up")
+                    dragging = False
+            elif dragging:
+                raise ValueError("Only movement and release are valid during drag")
+            else:
+                if isinstance(command, str):
+                    discrete.take()
+                dragging = command == "down"
+                action(command)
+    finally:
+        if dragging:
+            action("up")
 
 
-def serve(host, stop, move):
+def serve(host, stop, move, action):
     context, pin, token = new_session(host)
     paired = Event()
     with socket.socket() as server:
@@ -188,6 +221,7 @@ def serve(host, stop, move):
         server.listen(1)
         server.settimeout(0.25)
         print(f"\nLaptop IPv4    {host}  (TCP {PORT})")
+        print("Pairing allows mouse gestures and Copy, Paste, Delete and Backspace.")
         print("Pairing code   " + " ".join(textwrap.wrap(pin + token, 4)))
         print("Keep this code private. It expires in 5 minutes or after one session.")
         print("Waiting for your phone. Ctrl+C in this window stops the receiver.", flush=True)
@@ -204,7 +238,7 @@ def serve(host, stop, move):
                     raw.settimeout(4)
                     with context.wrap_socket(raw, server_side=True) as conn:
                         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                        handle(conn, token, move, stop, paired, deadline)
+                        handle(conn, token, move, stop, paired, deadline, action)
             except (OSError, EOFError, ValueError, RecursionError) as error:
                 if paired.is_set():
                     if isinstance(error, OSError) and str(error).startswith("Windows rejected"):
@@ -240,7 +274,7 @@ def main():
             print("Emergency stop from the desktop: Ctrl+Alt+F10")
         else:
             print("Global stop shortcut unavailable. Use Ctrl+C in this window.")
-        serve(host, stop, mouse.move)
+        serve(host, stop, mouse.move, mouse.action)
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError, EOFError) as error:

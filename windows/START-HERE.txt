@@ -1,4 +1,4 @@
-PhoneMouse 0.2  |  Movement-only Wi-Fi test
+PhoneMouse 0.3  |  Wi-Fi touchpad
 ===========================================
 
 1. In Windows, extract this entire ZIP. Keep these files together. Stop any
@@ -15,8 +15,11 @@ PhoneMouse 0.2  |  Movement-only Wi-Fi test
 5. On the same Wi-Fi, open the matching PhoneMouse Android app. Enter the
    laptop address and 8 groups of 4 characters. Keep the code private.
    The code expires after 5 minutes or after one connected session.
-6. Tap Connect and slide one finger on the pad. The phone can move the
-   cursor only. Tap Disconnect to stop. Launch again for a fresh code.
+6. Tap Connect and slide one finger on the pad. Tap for left click,
+   tap twice for double-click, tap with two fingers for right click.
+   Slide two fingers to scroll. Hold still then drag and lift to drop.
+   Copy, Paste, Delete and Backspace go to the active Windows app.
+   Tap Disconnect to stop. Launch again for a fresh code.
 
 Stop with Ctrl+C in the receiver window or Ctrl+Alt+F10 when listed.
 If you see "Waiting for your phone" this is expected until pairing.

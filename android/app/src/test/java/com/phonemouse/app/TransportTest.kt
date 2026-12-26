@@ -58,6 +58,15 @@ class TransportTest {
                 if (mode == "ok") {
                     connect()
                     client.move(43, -12)
+                    client.action(Action.LEFT)
+                    client.action(Action.RIGHT)
+                    client.scroll(-2)
+                    client.action(Action.DOWN)
+                    client.action(Action.UP)
+                    client.action(Action.COPY)
+                    client.action(Action.PASTE)
+                    client.action(Action.DELETE)
+                    client.action(Action.BACKSPACE)
                     client.ping()
                 } else {
                     assertThrows(IOException::class.java) { connect() }

@@ -15,15 +15,16 @@ with socket.socket() as server:
     ctx, pin, key = new_session("127.0.0.1")
     print(server.getsockname()[1], pin + key, flush=True)
     raw, _ = server.accept()
-    moves = []
+    moves, actions = [], []
     paired = Event()
     try:
         with raw, ctx.wrap_socket(raw, server_side=True) as conn:
             handle(conn, key, lambda dx,dy: moves.append((dx,dy)), Event(),
-                   paired, time.monotonic() + 10)
+                   paired, time.monotonic() + 10, actions.append)
     except (EOFError, OSError, ValueError):
         pass
     if sys.argv[1] == "ok":
         assert paired.is_set() and moves == [(43, -12)]
+        assert actions == ["left", "right", -2, "down", "up", "copy", "paste", "delete", "backspace"]
     else:
         assert not paired.is_set() and moves == []

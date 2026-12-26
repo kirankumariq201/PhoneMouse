@@ -29,6 +29,45 @@ class ProtocolTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 parse_command(valid | field, 1)
 
+    def test_allowlist(self):
+        for name in ("left", "right", "down", "up", "copy", "paste", "delete", "backspace"):
+            self.assertEqual(parse_command(dict(type="action", seq=1, name=name), 0), (1, name))
+        for name in ("run", "ctrl", "keyboard", 43, ["copy"], None):
+            with self.assertRaises(ValueError):
+                parse_command(dict(type="action", seq=1, name=name), 0)
+        for value in (7, -7, 0, True, 1.2, "2"):
+            with self.assertRaises(ValueError):
+                parse_command(dict(type="scroll", seq=1, steps=value), 0)
+
+    def test_release_on_disconnect_and_bad_frame(self):
+        for tail in (b"", b"invalid\n", b'{"type":"action","name":"delete","seq":2}\n'):
+            conn, stop, paired = Mock(), threading.Event(), threading.Event()
+            conn.recv.side_effect = [b'{"type":"auth","protocol":"pad3","token":"abc"}\n'
+                                     b'{"type":"action","name":"down","seq":1}\n' + tail, b""]
+            sent = []
+            with self.assertRaises((EOFError, ValueError)):
+                handle(conn, "abc", Mock(), stop, paired, time.monotonic()+4, sent.append)
+            self.assertEqual(sent, ["down", "up"])
+
+    def test_native_event_batches(self):
+        mouse = Mouse.__new__(Mouse)
+        batches = []
+        def capture(count, events, size):
+            batches.append([(e.type, e.mouse.dwFlags, e.mouse.mouseData) if e.type == 0
+                            else (e.type, e.key.wVk, e.key.dwFlags) for e in events])
+            return count
+        mouse.send, mouse.key_state = capture, lambda vk: 0
+        for action in ("left", "right", -2, "copy", "paste", "delete", "backspace"):
+            mouse.action(action)
+        self.assertEqual(batches, [
+            [(0,2,0), (0,4,0)], [(0,8,0), (0,16,0)], [(0,2048,2**32-240)],
+            [(1,17,0), (1,67,0), (1,67,2), (1,17,2)],
+            [(1,17,0), (1,86,0), (1,86,2), (1,17,2)],
+            [(1,46,1), (1,46,3)], [(1,8,0), (1,8,2)]])
+        mouse.key_state = lambda vk: 0x8000
+        mouse.action("delete")
+        self.assertEqual(len(batches), 7)
+
     def test_bind(self):
         for ip in ("192.168.1.4", "127.0.0.1", "10.2.3.4", "172.31.1.1"):
             self.assertEqual(local_address(ip), ip)

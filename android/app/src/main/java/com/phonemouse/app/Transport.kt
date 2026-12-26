@@ -89,14 +89,26 @@ internal class Transport : AutoCloseable {
         tls.soTimeout = 4000
         tls.startHandshake()
         input = BufferedInputStream(tls.inputStream)
-        send("""{"type":"auth","token":"%s"}""".replace("%s", code.takeLast(8)))
-        expect("ok")
+        send("""{"type":"auth","protocol":"pad3","token":"%s"}""".replace("%s", code.takeLast(8)))
+        expect("pad3")
     }
 
     fun move(dx: Int, dy: Int) {
         require(dx in -200..200 && dy in -200..200)
         sequence++
         send("""{"type":"move","seq":$sequence,"dx":$dx,"dy":$dy}""")
+    }
+
+    fun action(key: Action) {
+        sequence++
+        val wire = key.wire
+        send("""{"type":"action","seq":$sequence,"name":"$wire"}""")
+    }
+
+    fun scroll(steps: Int) {
+        require(steps != 0 && steps in -6..6)
+        sequence++
+        send("""{"type":"scroll","seq":$sequence,"steps":$steps}""")
     }
 
     fun ping() {
