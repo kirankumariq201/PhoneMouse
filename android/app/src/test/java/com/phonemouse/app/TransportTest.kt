@@ -37,6 +37,7 @@ class TransportTest {
     }
 
     @Test fun movementAndHeartbeat() = fixture("ok")
+    @Test fun typingDisabled() = fixture("touch")
     @Test fun incorrectPin() = fixture("pin")
     @Test fun incorrectToken() = fixture("token")
 
@@ -49,7 +50,7 @@ class TransportTest {
             val parts = server.inputStream.bufferedReader().readLine().split(" ")
             val port = parts[0].toInt()
             val code = parts[1].toCharArray()
-            if (mode != "ok") {
+            if (mode == "pin" || mode == "token") {
                 val i = if (mode == "pin") 0 else 31
                 code[i] = if (code[i] == 'A') 'B' else 'A'
             }
@@ -67,6 +68,14 @@ class TransportTest {
                     client.action(Action.PASTE)
                     client.action(Action.DELETE)
                     client.action(Action.BACKSPACE)
+                    assertTrue(client.typingAllowed)
+                    client.text("Hi తెలుగు 🙂")
+                    client.action(Action.ENTER)
+                    client.ping()
+                } else if (mode == "touch") {
+                    connect()
+                    assertFalse(client.typingAllowed)
+                    assertThrows(IllegalStateException::class.java) { client.text("blocked") }
                     client.ping()
                 } else {
                     assertThrows(IOException::class.java) { connect() }

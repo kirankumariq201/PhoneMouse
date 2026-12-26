@@ -77,6 +77,65 @@ class ProtocolTests(unittest.TestCase):
         mouse.action("delete")
         self.assertEqual(len(batches), 7)
 
+    def test_unicode_and_enter_native_batches(self):
+        mouse = Mouse.__new__(Mouse)
+        batches = []
+
+        def capture(count, events, size):
+            batches.append([(e.key.wVk, e.key.wScan, e.key.dwFlags) for e in events])
+            return count
+
+        mouse.send, mouse.key_state = capture, lambda vk: 0
+        mouse.type_text("Aత🙂")
+        mouse.action("enter")
+        self.assertEqual(batches[0], [(0, unit, flag) for unit in (65, 0x0c24, 0xd83d, 0xde42)
+                                      for flag in (4, 6)])
+        self.assertEqual(batches[1], [(13, 0, 0), (13, 0, 2)])
+        mouse.key_state = lambda vk: 0x8000
+        with self.assertRaises(OSError):
+            mouse.type_text("blocked")
+        mouse.action("enter")
+        self.assertEqual(len(batches), 2)
+
+    def test_text_filters(self):
+        def parse(data):
+            return parse_command(dict(type="text", seq=1, data=data), 0)[1]
+        line = "తెలుగు🙂"
+        self.assertEqual(parse(base64.b64encode(line.encode()).decode()).value, line)
+        for data in (None, 1, "", "*", "a" * 385, ["x"]):
+            with self.assertRaises(ValueError):
+                parse(data)
+        for value in (b"\n", b"\t", b"a\x00b", b"\r", b"\xff", b"x"*97, b"\xed\xa0\x80",
+                      "\u2028".encode()):
+            with self.assertRaises(ValueError):
+                parse(base64.b64encode(value).decode())
+
+    def test_keyboard_requires_protocol_and_permission(self):
+        for protocol, enabled in (("pad3", True), ("pad4", False)):
+            for cmd in (b'{"type":"text","seq":1,"data":"eA=="}\n',
+                        b'{"type":"action","seq":1,"name":"enter"}\n'):
+                conn, typed, pressed = Mock(), Mock(), Mock()
+                conn.recv.side_effect = [b'{"type":"auth","protocol":"' + protocol.encode() +
+                                         b'","token":"abc"}\n' + cmd, b""]
+                with self.assertRaises(ValueError):
+                    handle(conn, "abc", Mock(), threading.Event(), threading.Event(),
+                           time.monotonic() + 4, pressed, typed if enabled else None)
+                pressed.assert_not_called()
+                typed.assert_not_called()
+
+    @patch("receiver.time.monotonic", return_value=0)
+    def test_typing_budget_and_backspace_repeat(self, clock):
+        text = RateLimit(512., 192.)
+        text.take(384)
+        with self.assertRaises(ValueError):
+            text.take(129)
+        clock.return_value = 1
+        text.take(320)
+        keys = RateLimit(12., 18.)
+        for i in range(100):
+            clock.return_value = 1 + i / 10
+            keys.take()
+
     def test_bind(self):
         for ip in ("192.168.1.4", "127.0.0.1", "10.2.3.4", "172.31.1.1"):
             self.assertEqual(local_address(ip), ip)

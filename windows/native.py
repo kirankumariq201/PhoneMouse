@@ -35,6 +35,15 @@ def key_event(vk, up=False):
     return Input(1, InputData(key=KeyboardInput(vk, 0, flags, 0, 0)))
 
 
+def unicode_events(value):
+    """Windows expects key down/up pairs for UTF-16 code units, including surrogate pairs."""
+    encoded = value.encode("utf-16-le")
+    for index in range(0, len(encoded), 2):
+        unit = encoded[index] | (encoded[index + 1] << 8)
+        for flags in (4, 6):  # KEYEVENTF_UNICODE with optional KEYEVENTF_KEYUP
+            yield Input(1, InputData(key=KeyboardInput(0, unit, flags, 0, 0)))
+
+
 SHORTCUTS = {"copy": (0x11, 0x43), "paste": (0x11, 0x56),
              "delete": (0x2E,), "backspace": (0x08,)}
 
@@ -63,6 +72,14 @@ class Mouse:
     def move(self, dx, dy):
         self._send(pointer(1, dx, dy))
 
+    def _modifier_held(self):
+        return any(self.key_state(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C))
+
+    def type_text(self, value):
+        if self._modifier_held():
+            raise OSError("Windows rejected text with a modifier held. Release keyboard modifiers.")
+        self._send(*unicode_events(value))
+
     def action(self, command):
         if type(command) is int and 1 <= abs(command) <= 6:
             self._send(pointer(0x0800, data=120 * command))
@@ -74,12 +91,12 @@ class Mouse:
             self._send(pointer(2))
         elif command == "up":
             self._send(pointer(4))
-        elif command in SHORTCUTS:
+        elif command in SHORTCUTS or command == "enter":
             # A held physical modifier must never turn Delete into Shift+Delete.
-            if any(self.key_state(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C)):
+            if self._modifier_held():
                 print("Shortcut skipped. Release keyboard modifiers.", flush=True)
                 return
-            keys = SHORTCUTS[command]
+            keys = (0x0D,) if command == "enter" else SHORTCUTS[command]
             self._send(*(key_event(k) for k in keys),
                        *(key_event(k, up=True) for k in reversed(keys)))
         else:

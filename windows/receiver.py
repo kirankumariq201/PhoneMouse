@@ -1,6 +1,7 @@
 """A single, foreground, touchpad PhoneMouse session over TLS."""
 import argparse
 import base64
+from dataclasses import dataclass
 import hmac
 import ipaddress
 import json
@@ -129,15 +130,33 @@ def authenticated(frame, token):
             and hmac.compare_digest(frame["token"].encode(), token.encode()))
 
 
+@dataclass(frozen=True, repr=False)
+class TextInput:
+    value: str
+
+
+def decode_text(data):
+    if type(data) is not str or not 1 <= len(data) <= 384:
+        raise ValueError("Invalid text size")
+    value = base64.b64decode(data, validate=True).decode("utf-8")
+    if not 1 <= len(value) <= 96:
+        raise ValueError("Invalid character count")
+    if any(ord(ch) < 32 or 127 <= ord(ch) <= 159 or ord(ch) in (0x2028, 0x2029) for ch in value):
+        raise ValueError("Control characters are not text")
+    return TextInput(value)
+
+
 def parse_command(frame, last):
     seq = frame.get("seq")
     if type(seq) is not int or not last < seq < 2**63:
         raise ValueError("Invalid sequence")
     if frame.get("type") == "ping" and set(frame) == {"type", "seq"}:
         return seq, None
+    if frame.get("type") == "text" and set(frame) == {"type", "seq", "data"}:
+        return seq, decode_text(frame["data"])
     if frame.get("type") == "action" and set(frame) == {"type", "seq", "name"}:
         name = frame["name"]
-        if type(name) is str and (name in ("left", "right", "down", "up") or name in SHORTCUTS):
+        if type(name) is str and (name in ("left", "right", "down", "up", "enter") or name in SHORTCUTS):
             return seq, name
         raise ValueError("Invalid action")
     if frame.get("type") == "scroll" and set(frame) == {"type", "seq", "steps"}:
@@ -159,28 +178,32 @@ class RateLimit:
         self.allowance = burst
         self.previous = time.monotonic()
 
-    def take(self):
+    def take(self, amount=1):
         now = time.monotonic()
         self.allowance = min(self.burst, self.allowance + (now - self.previous) * self.rate)
         self.previous = now
-        if self.allowance < 1:
+        if self.allowance < amount:
             raise ValueError("Rate limit")
-        self.allowance -= 1
+        self.allowance -= amount
 
 
-def handle(conn, token, move, stop, paired, deadline, action=None):
+def handle(conn, token, move, stop, paired, deadline, action=None, type_text=None):
     frames = Frames(conn, stop)
     auth = frames.read(min(4, deadline - time.monotonic()))
-    upgraded = auth.get("protocol") == "pad3"
+    protocol = auth.get("protocol")
+    upgraded = protocol in ("pad3", "pad4")
+    typing = protocol == "pad4" and type_text is not None
     if upgraded:
         del auth["protocol"]
     if stop.is_set() or time.monotonic() >= deadline or not authenticated(auth, token):
         raise ValueError("Authorization failed")
     paired.set()
-    conn.sendall(b'{"status":"pad3"}\n' if upgraded else b'{"status":"ok"}\n')
-    print("Connected. PhoneMouse 0.3 is ready.", flush=True)
+    status = ("kbd4" if typing else protocol) if upgraded else "ok"
+    conn.sendall((json.dumps({"status": status}, separators=(",", ":")) + "\n").encode("ascii"))
+    print("Connected. PhoneMouse 0.4 is ready.", flush=True)
     last, limit = 0, RateLimit()
-    discrete = RateLimit(8., 12.)
+    discrete = RateLimit(12., 18.)
+    characters = RateLimit(512., 192.)
     dragging = False
     try:
         while not stop.is_set():
@@ -201,7 +224,14 @@ def handle(conn, token, move, stop, paired, deadline, action=None):
                     dragging = False
             elif dragging:
                 raise ValueError("Only movement and release are valid during drag")
+            elif isinstance(command, TextInput):
+                if not typing:
+                    raise ValueError("Typing is disabled")
+                characters.take(len(command.value))
+                type_text(command.value)
             else:
+                if command == "enter" and not typing:
+                    raise ValueError("Typing is disabled")
                 if isinstance(command, str):
                     discrete.take()
                 dragging = command == "down"
@@ -211,7 +241,7 @@ def handle(conn, token, move, stop, paired, deadline, action=None):
             action("up")
 
 
-def serve(host, stop, move, action):
+def serve(host, stop, move, action, type_text=None):
     context, pin, token = new_session(host)
     paired = Event()
     with socket.socket() as server:
@@ -222,6 +252,8 @@ def serve(host, stop, move, action):
         server.settimeout(0.25)
         print(f"\nLaptop IPv4    {host}  (TCP {PORT})")
         print("Pairing allows mouse gestures and Copy, Paste, Delete and Backspace.")
+        print("Typing and Enter enabled for the active Windows window." if type_text else
+              "Mobile typing disabled for this session.")
         print("Pairing code   " + " ".join(textwrap.wrap(pin + token, 4)))
         print("Keep this code private. It expires in 5 minutes or after one session.")
         print("Waiting for your phone. Ctrl+C in this window stops the receiver.", flush=True)
@@ -238,7 +270,7 @@ def serve(host, stop, move, action):
                     raw.settimeout(4)
                     with context.wrap_socket(raw, server_side=True) as conn:
                         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                        handle(conn, token, move, stop, paired, deadline, action)
+                        handle(conn, token, move, stop, paired, deadline, action, type_text)
             except (OSError, EOFError, ValueError, RecursionError) as error:
                 if paired.is_set():
                     if isinstance(error, OSError) and str(error).startswith("Windows rejected"):
@@ -257,6 +289,7 @@ def main():
     mode.add_argument("--host", default="127.0.0.1", help="Specific private IPv4 address")
     mode.add_argument("--choose", action="store_true", help="Select a private network adapter")
     mode.add_argument("--test-mouse", action="store_true", help="Run one local movement test")
+    parser.add_argument("--keyboard", action="store_true", help="Allow paired phone typing and Enter")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("The receiver must run on Windows.")
@@ -274,7 +307,7 @@ def main():
             print("Emergency stop from the desktop: Ctrl+Alt+F10")
         else:
             print("Global stop shortcut unavailable. Use Ctrl+C in this window.")
-        serve(host, stop, mouse.move, mouse.action)
+        serve(host, stop, mouse.move, mouse.action, mouse.type_text if args.keyboard else None)
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError, EOFError) as error:

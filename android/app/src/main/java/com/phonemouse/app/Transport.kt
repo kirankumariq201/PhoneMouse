@@ -10,6 +10,7 @@ import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.Locale
+import java.util.Base64
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
@@ -74,6 +75,8 @@ internal class Transport : AutoCloseable {
     private lateinit var tls: SSLSocket
     private lateinit var input: BufferedInputStream
     private var sequence = 0L
+    var typingAllowed = false
+        private set
 
     fun connect(address: InetAddress, code: String, port: Int = PORT) {
         require(validCode(code))
@@ -89,8 +92,12 @@ internal class Transport : AutoCloseable {
         tls.soTimeout = 4000
         tls.startHandshake()
         input = BufferedInputStream(tls.inputStream)
-        send("""{"type":"auth","protocol":"pad3","token":"%s"}""".replace("%s", code.takeLast(8)))
-        expect("pad3")
+        send("""{"type":"auth","protocol":"pad4","token":"%s"}""".replace("%s", code.takeLast(8)))
+        typingAllowed = when (response()) {
+            """{"status":"kbd4"}""" -> true
+            """{"status":"pad4"}""" -> false
+            else -> throw IOException("Incompatible receiver")
+        }
     }
 
     fun move(dx: Int, dy: Int) {
@@ -105,6 +112,14 @@ internal class Transport : AutoCloseable {
         send("""{"type":"action","seq":$sequence,"name":"$wire"}""")
     }
 
+    fun text(value: String) {
+        check(typingAllowed)
+        require(value.length in 1..96)
+        val data = Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8))
+        sequence++
+        send("""{"type":"text","seq":$sequence,"data":"$data"}""")
+    }
+
     fun scroll(steps: Int) {
         require(steps != 0 && steps in -6..6)
         sequence++
@@ -114,20 +129,24 @@ internal class Transport : AutoCloseable {
     fun ping() {
         sequence++
         send("""{"type":"ping","seq":$sequence}""")
-        expect("pong")
+        if (response() != """{"status":"pong"}""") throw IOException("Invalid heartbeat")
     }
 
     private fun send(frame: String) {
         tls.outputStream.write((frame + "\n").toByteArray(Charsets.US_ASCII))
     }
 
-    private fun expect(status: String) {
-        val expected = "{\"status\":\"$status\"}\n".toByteArray(Charsets.US_ASCII)
-        for (byte in expected) {
-            val next = input.read()
-            if (next < 0) throw EOFException("Receiver closed the connection")
-            if (next != byte.toInt()) throw IOException("Unexpected receiver response")
+    private fun response(): String {
+        val line = StringBuilder()
+        repeat(48) {
+            when (val next = input.read()) {
+                -1 -> throw EOFException("Receiver closed the connection")
+                10 -> return line.toString()
+                in 32..126 -> line.append(next.toChar())
+                else -> throw IOException("Invalid response")
+            }
         }
+        throw IOException("Response too long")
     }
 
     override fun close() {

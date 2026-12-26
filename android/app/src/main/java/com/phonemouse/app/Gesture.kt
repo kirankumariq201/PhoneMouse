@@ -19,6 +19,15 @@ internal class Gesture(
     var dragging = false
         private set
 
+    fun hold() {
+        if (finished || moved || peak != 1) return
+        moved = true
+        dragging = true
+        pendingX = 0f
+        pendingY = 0f
+        button(Action.DOWN)
+    }
+
     fun sample(time: Long, fingers: Int, dx: Float, dy: Float) {
         if (finished) return
         if (fingers >= 3 || (dragging && fingers != 1)) {
@@ -43,7 +52,7 @@ internal class Gesture(
         if (!moved) {
             if (hypot(pendingX, pendingY) < 4f) return
             moved = true
-            if (time - start >= 380) {
+            if (time - start >= 350) {
                 dragging = true
                 button(Action.DOWN)
             }

@@ -1,4 +1,4 @@
-PhoneMouse 0.3  |  Wi-Fi touchpad
+PhoneMouse 0.4  |  Wi-Fi touchpad and keyboard
 ===========================================
 
 1. In Windows, extract this entire ZIP. Keep these files together. Stop any
@@ -8,7 +8,8 @@ PhoneMouse 0.3  |  Wi-Fi touchpad
    Keep Windows protection on. If blocked, inspect the code and use the
    manual steps in the GitHub README.
 3. Choose 2 to run a local SendInput test. Keep the cursor near the centre
-   and watch for one rightward move. Open the launcher again and choose 1.
+   and watch for one rightward move. Reopen and choose 1 for touchpad
+   and typing, or 4 for touchpad and the four editing shortcuts only.
 4. On your trusted private Wi-Fi, select the laptop Wi-Fi IPv4 address.
    To check it, run ipconfig and look under Wireless LAN adapter Wi-Fi.
    Allow only Private networks if Windows shows a firewall prompt.
@@ -19,7 +20,14 @@ PhoneMouse 0.3  |  Wi-Fi touchpad
    tap twice for double-click, tap with two fingers for right click.
    Slide two fingers to scroll. Hold still then drag and lift to drop.
    Copy, Paste, Delete and Backspace go to the active Windows app.
-   Tap Disconnect to stop. Launch again for a fresh code.
+7. Test in a blank Notepad window. Aim at the start of a sentence, tap
+   Select and swipe. Lift and swipe again. Tap Done to release, or Copy.
+   Hold the backspace button for repeated taps. Lift to stop.
+8. Tap Keyboard at the bottom. Live sends committed text. For composing,
+   tap Draft before typing, review one line, then tap Insert. Only the
+   on-screen Enter button sends Enter. Close discards unsent edits.
+   Confirm which Windows app has focus. Avoid passwords and terminals.
+9. Tap Disconnect to stop. Launch again for a fresh code.
 
 Stop with Ctrl+C in the receiver window or Ctrl+Alt+F10 when listed.
 If you see "Waiting for your phone" this is expected until pairing.

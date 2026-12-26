@@ -38,13 +38,14 @@ internal class MotionBuffer {
 
 internal enum class Action(val wire: String) {
     LEFT("left"), RIGHT("right"), DOWN("down"), UP("up"),
-    COPY("copy"), PASTE("paste"), DELETE("delete"), BACKSPACE("backspace")
+    ENTER("enter"), COPY("copy"), PASTE("paste"), DELETE("delete"), BACKSPACE("backspace")
 }
 
 internal sealed interface Command {
     class Motion(val delta: MotionBuffer = MotionBuffer()) : Command
     class Wheel(var steps: Int) : Command
     class Button(val key: Action) : Command
+    class Text(val value: String) : Command
 }
 
 /** Only adjacent pointer samples merge. A click or drag boundary always keeps its order. */
@@ -59,6 +60,13 @@ internal class Inputs {
         }
         if (queue.size >= 24) return false
         queue.addLast(event)
+        return true
+    }
+
+    @Synchronized fun insert(text: String): Boolean {
+        val parts = textChunks(text)
+        if (parts.isEmpty() || queue.size + parts.size > 24) return false
+        for (part in parts) queue.addLast(Command.Text(part))
         return true
     }
 
@@ -80,9 +88,34 @@ internal class Session : AutoCloseable {
     @Volatile private var running = true
     @Volatile private var overflow = false
 
+    val typingAllowed: Boolean get() = transport.typingAllowed
+
+    private var held = false
+    private var lastBackspace: Long? = null
+
+    @Synchronized fun type(text: String): Boolean {
+        if (!running || held || !typingAllowed || !inputs.insert(text)) return false
+        signal(true)
+        return true
+    }
+
     fun move(dx: Float, dy: Float) = signal(inputs.move(dx, dy))
-    fun action(key: Action) = signal(inputs.add(Command.Button(key)))
-    fun scroll(steps: Int) = signal(inputs.add(Command.Wheel(steps.coerceIn(-6, 6))))
+    @Synchronized fun action(key: Action) {
+        if (!running || (held && key != Action.UP) || (!held && key == Action.UP)) return
+        if (key == Action.ENTER && !typingAllowed) return
+        if (key == Action.BACKSPACE) {
+            // Some phone keyboards accelerate held Delete past the receiver's budget.
+            val now = System.nanoTime()
+            if (lastBackspace?.let { now - it < 60_000_000L } == true) return
+            lastBackspace = now
+        }
+        held = key == Action.DOWN
+        signal(inputs.add(Command.Button(key)))
+    }
+
+    @Synchronized fun scroll(steps: Int) {
+        if (!held) signal(inputs.add(Command.Wheel(steps.coerceIn(-6, 6))))
+    }
 
     private fun signal(accepted: Boolean) {
         if (!accepted) overflow = true
@@ -115,6 +148,7 @@ internal class Session : AutoCloseable {
                                     if (x != 0 || y != 0) transport.move(x, y)
                                 }
                                 is Command.Button -> transport.action(command.key)
+                                is Command.Text -> transport.text(command.value)
                                 is Command.Wheel -> if (command.steps != 0) transport.scroll(command.steps)
                             }
                         }
@@ -129,7 +163,7 @@ internal class Session : AutoCloseable {
                 if (running) failed(when {
                     paired -> "Connection lost. Restart the receiver for a new code."
                     e is SSLException -> "Couldn’t verify the laptop. Check the code and device clocks."
-                    e is EOFException -> "Pairing rejected. Check the code and use the Windows 0.3 receiver."
+                    e is EOFException -> "Pairing rejected. Check the code and use the Windows 0.4 receiver."
                     e is ConnectException || e is SocketTimeoutException ->
                         "Laptop unreachable. Check Wi-Fi, the IPv4 address and receiver."
                     else -> "Couldn’t connect. Check the network and Windows receiver version."

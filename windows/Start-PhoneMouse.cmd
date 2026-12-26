@@ -16,16 +16,23 @@ if errorlevel 1 (
 "%PY%" -m unittest discover -b -s . -p test_receiver.py
 if errorlevel 1 goto fail
 echo.
-echo PhoneMouse   /   0.3 Wi-Fi touchpad
-echo 1. Start receiver on a private network
+echo PhoneMouse   /   0.4 Wi-Fi touchpad
+echo 1. Start touchpad + keyboard on a private network
 echo 2. Test SendInput locally
 echo 3. Exit
-choice /c 123 /n /m "Choose 1, 2 or 3: "
-if errorlevel 3 exit /b 0
-if errorlevel 2 (
-    "%PY%" receiver.py --test-mouse
-) else (
+echo 4. Start touchpad + four shortcuts only
+choice /c 1234 /n /m "Choose 1, 2, 3 or 4: "
+if errorlevel 5 goto fail
+if errorlevel 4 (
     "%PY%" receiver.py --choose
+) else if errorlevel 3 (
+    exit /b 0
+) else if errorlevel 2 (
+    "%PY%" receiver.py --test-mouse
+) else if errorlevel 1 (
+    "%PY%" receiver.py --choose --keyboard
+) else (
+    exit /b 0
 )
 if errorlevel 1 goto fail
 pause
