@@ -1,38 +1,61 @@
 # PhoneMouse
 
-Use an Android phone as a wireless touchpad for a Windows desktop on the same private Wi-Fi. This is the first hardware test build. It supports one-finger cursor movement, adjustable pointer speed and a rightward test move. It cannot click, type, hold a button, transfer files or run remote commands.
+Move your Windows cursor by sliding one finger across your Android phone. This first Wi-Fi test build includes a touchpad, a pointer speed slider and a test button. Clicks, scrolling and air mouse are still in development.
 
-**Stop immediately** with **Ctrl+C** in the Windows receiver. The global shortcut **Ctrl+Alt+F10** also works when the receiver confirms registration. Leaving the Android app ends the session.
+## Downloads
 
-## Try it on your own devices
+**Sign in to GitHub in your browser on each device before tapping its link.** These two ZIPs contain the files for the test. **Code → Download ZIP** gives you the source project instead.
 
-Use your own trusted private network. Avoid shared guest Wi-Fi, public networks and port forwarding. You need a Windows PC with Python 3.11 or 3.12 and an Android 10+ phone. Keep your previous project folders intact. The old plain-text receiver is incompatible with this build.
-
-### 1. Get the two builds
-
-Sign in to GitHub. Open each workflow, select a successful run on `main` and scroll down to **Artifacts**. Download the ZIP matching that device.
-
-| Device | Build | What to open |
+| Device | Download v0.2 | File to open after extraction |
 | --- | --- | --- |
-| Windows | [Windows receiver](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/windows.yml) | Extract **PhoneMouse-Windows**, then open `Start-PhoneMouse.cmd` |
-| Android | [Android APK](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/build.yml) | Extract **PhoneMouse-Android-debug**, then open `app-debug.apk` |
+| Windows laptop | [Download Windows receiver ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51879743915/artifacts/17885420677) | `Start-PhoneMouse.cmd` |
+| Android phone | [Download Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51880340085/artifacts/17885821349) | `app-debug.apk` |
 
-Artifacts expire after 14 days. A repository maintainer can use **Actions → select workflow → Run workflow → main** for a fresh build. You can also build locally below. Each clean CI build may use a different temporary debug signing key. If Android reports an incompatible update, verify the source before uninstalling only the previous PhoneMouse test app.
+These GitHub Actions downloads expire on **9 January 2027**. If a link fails, check that you are signed in, then see [How to get a fresh download](#how-to-get-a-fresh-download).
 
-### 2. Check the Windows cursor
+## First Wi-Fi test
 
-1. Stop any older receiver with **Ctrl+C**. In File Explorer, right-click the downloaded Windows ZIP and choose **Extract All**. Open the extracted folder and double-click `Start-PhoneMouse.cmd`. Keep the files together.
-2. The launcher creates a virtual environment inside that folder, installs the free cryptography dependency on first use and runs tests. The tests simulate input. No administrator mode or additional driver is required. If Windows blocks a download, keep security protection enabled and use the source steps below.
-3. Choose **2** and put the cursor near the centre of an ordinary desktop window. It should move right once after two seconds. The exact distance depends on Windows pointer settings. Confirm the movement visually.
-4. Open the launcher again. Choose **1**. Select the Wi-Fi IPv4 address shown by `ipconfig` under **Wireless LAN adapter Wi-Fi**. Do not select a VPN or virtual adapter. If a Windows Firewall prompt appears, allow only **Private networks** on your own network. Do not turn off the firewall.
-5. Keep the window open. **Waiting for your phone** is normal. The pairing code expires after five minutes, five failed connection attempts, or a single connected session. Never put that code in a GitHub issue, screenshot, message or synced clipboard.
+Use a Windows PC with Python 3.11 or 3.12 and an Android 10+ phone. Connect both to the **same trusted private Wi-Fi**. Avoid guest networks, public Wi-Fi and port forwarding. You can leave VS Code and Android Studio closed. The first Windows setup needs internet access to install a free dependency.
 
-### 3. Pair the phone
+### 1. Install the Android app first
 
-1. Use Android Studio's Run button as described below, or download the Android artifact from this repository on the phone. In Files, extract the ZIP and tap `app-debug.apk`. This is a debug build. Only install it if you trust this source. If you allow installation from Files, revoke that permission afterwards. Keep Play Protect enabled.
-2. Open **PhoneMouse**. Type the laptop IPv4 address and all eight groups of the code from its window. Spaces are optional. The code uses A–Z and digits 2–7. Letters I and O are valid. Digits 1 and 0 are invalid.
-3. Tap **Connect**. Wait for **Connected** on both devices. With the pointer near the middle, tap **Test move →** once. Slide one finger on the pad. Adjust **Pointer speed**.
-4. Tap **Disconnect**. Confirm that the receiver exits and the phone no longer moves the cursor. Start the receiver again to pair anew. Rotating the phone, locking it or switching apps can also end a session.
+1. On the phone, download the **Android app ZIP** above. Open **Files** or **File Manager → Downloads**.
+2. Tap the ZIP, choose **Extract** or **Unzip**, open the extracted folder and tap `app-debug.apk`. Choose **Install**. This is a debug build for testing.
+3. If Android asks for permission to install apps from this source, allow it only for the file manager you used and only if you trust this build. Turn that permission back off afterwards. Keep Play Protect enabled.
+4. Open **PhoneMouse**. Leave it on **Pair your laptop**. Start the laptop receiver only when you are ready to enter the code.
+
+### 2. Check that Windows can move the pointer
+
+1. Stop any old receiver using **Ctrl+C** in its terminal. On the laptop, press **Windows + E → Downloads**. Right-click the **Windows receiver ZIP → Extract All → Extract**.
+2. In the extracted folder, double-click **Start-PhoneMouse.cmd**. If extensions are hidden, it may appear as **Start-PhoneMouse**. Keep all six files together. No administrator mode or extra driver is needed.
+3. A terminal opens. Wait for setup and the automated tests to finish. At **Choose 1, 2 or 3**, centre your pointer, press **2** once and take your hand off the touchpad. You should see one rightward movement after two seconds. This checks Windows alone.
+4. At **Press any key to continue**, press a key to close the window. If the cursor stayed still, see [Troubleshooting](#troubleshooting) before pairing.
+
+### 3. Start the Windows receiver
+
+1. Double-click **Start-PhoneMouse.cmd** again. This time press **1** at the menu. This starts the receiver so the phone can connect.
+2. If you see multiple addresses, press **Windows + R**, type `cmd`, press **Enter** and run `ipconfig`. Look for **IPv4 Address** under **Wireless LAN adapter Wi-Fi**. In the PhoneMouse window, enter the matching list number or the address itself, then press **Enter**. Avoid VPN and virtual adapters.
+3. If Windows Firewall prompts you, allow only **Private networks** on your own network. Keep the firewall enabled.
+4. Leave the terminal open. **Waiting for your phone** means it is ready. The **Laptop IPv4** and **Pairing code** lines supply the two values for the phone. Keep the code private and out of screenshots.
+
+### 4. Connect and test on the phone
+
+| Phone field | Enter from the laptop terminal |
+| --- | --- |
+| **Laptop IPv4 address** | Only the dotted number next to **Laptop IPv4**, for example `192.168.1.12`. Use your own address. Omit `(TCP 5050)`. |
+| **Pairing code** | All eight groups of four characters, 32 total. Spaces are optional. The code uses A–Z and digits 2–7. Use **Show** to check it privately. |
+
+1. Tap **Connect**. Wait for **Connected** on both devices.
+2. Put the laptop pointer near the middle. On the phone, tap **Test move →** once. The laptop pointer should move right. Slide one finger on the large pad, then adjust **Pointer speed**.
+3. Tap **Disconnect** to finish. For an emergency stop, press **Ctrl+C** in the Windows receiver window, or **Ctrl+Alt+F10** if the window confirms that shortcut is active.
+
+Each code expires after five minutes of waiting, five unsuccessful connections or one connected session. Switching apps, locking or rotating the phone may end the session. For a new code, stop any running receiver and repeat step 3.
+
+### How to get a fresh download
+
+Open the [Windows builds](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/windows.yml) or [Android builds](https://github.com/kirankumariq201/PhoneMouse/actions/workflows/build.yml). Select the latest successful run on `main` and scroll to **Artifacts**. Click **PhoneMouse-Windows** or **PhoneMouse-Android-debug**.
+
+If all downloads have expired, a maintainer can select **Run workflow → main → Run workflow** on the relevant workflow page. Each new download lasts 14 days. Clean Android builds can use different debug signing keys. If an update is incompatible, verify its source before uninstalling only the previous PhoneMouse test app. You can also [build from source](#build-from-source).
 
 ### Troubleshooting
 
