@@ -1,6 +1,6 @@
 # Can I finish an edit with just my phone?
 
-PhoneMouse is for people who have a Windows screen in front of them and would rather type on their phone than carry a separate keyboard and mouse. The v0.5 experiment is simple. Can someone fix a few words in a document using a familiar mobile keyboard, even when another window interrupts them?
+PhoneMouse is for people who have a Windows screen in front of them and prefer typing on a phone to carrying a separate keyboard and mouse. Can someone pair quickly and fix a few words in a document using a familiar mobile keyboard, even when another window interrupts them?
 
 ## What competing products already do
 
@@ -20,7 +20,7 @@ Checked on 26 December 2026. These are published capabilities from the developer
 
 PhoneMouse combines movement by word or character, a selection toggle, mobile drafts and a check on the destination window. The Windows receiver compares a local handle, process ID and thread ID. It sends a status back without sending a window title, screenshot, clipboard or document text to the phone. There is no ad SDK or account requirement in the app.
 
-This is a working hypothesis about convenience. Other products may support similar workflows. PhoneMouse still requires Python, a separate receiver, a fresh 32-character pairing code and debug APK installation. Those steps make the current test build harder to adopt. A competing app may already be the right choice for people who mainly want Bluetooth, games or media playback.
+Other products may support similar workflows. Version 0.6 bundles the Windows runtime and lets users scan each fresh code. The remaining setup costs include a separate Windows receiver, unsigned Windows packaging and debug APK installation. A competing app may already be the right choice for people who mainly want Bluetooth, games or media playback.
 
 ## A small, fair comparison
 
@@ -32,7 +32,7 @@ Use the same phone, keyboard, PC, Windows text editor, text size and private net
 4. **Interruption.** Prepare harmless draft text. On the PC, switch to a second blank top-level window before inserting. Check whether text appears there or gets silently replayed later. Return to the original window and finish deliberately. Use separate windows, since tabs in one window can share an identity.
 5. **Recovery.** Rotate the phone, then interrupt Wi-Fi during a drag. Check button release and time a fresh connection. Stop testing any build that leaves a key held or sends unexpected input.
 
-| Measured outcome | PhoneMouse 0.5 | KDE Connect | Remote Mouse |
+| Measured outcome | PhoneMouse 0.6 | KDE Connect | Remote Mouse |
 | --- | --- | --- | --- |
 | First / repeat connection time | Pending | Pending | Pending |
 | Median time to replace two words | Pending | Pending | Pending |

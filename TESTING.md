@@ -4,7 +4,7 @@
 
 The receiver binds to loopback by default. Use `--choose` or `--host` with the Windows adapter's private IPv4 address for a real phone. The app accepts numeric RFC 1918 addresses only. The receiver listens for one foreground session on TCP 5050. There is no automatic network scan.
 
-Each receiver launch generates a fresh P-256 key and self-signed certificate using the Python cryptography package. The TLS context loads an encrypted temporary key file. The temporary directory is removed before listening. The code displayed in Windows consists of the following parts, encoded separately as unpadded RFC 4648 Base32.
+Each pairing session generates a fresh P-256 key and self-signed certificate using the Python cryptography package. The TLS context loads an encrypted temporary key file. The temporary directory is removed before listening. The code displayed in Windows consists of the following parts, encoded separately as unpadded RFC 4648 Base32.
 
 | Characters | Content |
 | --- | --- |
@@ -12,6 +12,21 @@ Each receiver launch generates a fresh P-256 key and self-signed certificate usi
 | 25–32 | Five random bytes encoded as eight characters for this session |
 
 The user transfers the code directly between their own screens. The Android client validates the pin and certificate dates before sending the last eight characters through TLS 1.2 or 1.3. The receiver compares the secret with a constant-time comparison. On a failed handshake, check the code and clocks. Never bypass the certificate check. The phone does not persist the code to app storage. The terminal may retain it in scrollback even after it expires.
+
+## QR transfer
+
+Version 0.6 keeps the v0.5 network protocol. The QR carries exactly `PHONEMOUSE:1:<private IPv4>:<32 uppercase Base32 characters>`. The scanner rejects other versions, extra fields, web links, noncanonical addresses and malformed codes. The app asks for confirmation after decoding. It uses a fixed TCP port and the same certificate check and token as manual pairing. Anyone able to photograph a live QR may be able to pair, so keep the screen private.
+
+The portable app packages Python, tkinter, cryptography and Segno. Build on Windows from the `windows` folder after installing requirements with Python 3.12.
+
+```powershell
+python -m pip install --only-binary=:all: pyinstaller==6.22.3
+python -m PyInstaller --clean --noconfirm --onedir --noupx --windowed --name PhoneMouse desktop.py
+Copy-Item START-HERE.txt dist/PhoneMouse/
+Start-Process -FilePath .\dist\PhoneMouse\PhoneMouse.exe -ArgumentList '--self-test' -PassThru -Wait
+```
+
+The self-test expects exit code zero. It opens a hidden window, generates an ephemeral certificate, displays and clears a QR image in the widget tree, then exits. It does not start a network listener, register the emergency shortcut or send Windows input.
 
 ## Messages
 
@@ -43,12 +58,17 @@ The receiver accepts only integer movements from −200 to 200 on each axis. It 
 
 - Windows CI runs Python unit tests, including a TLS loopback test, keyboard opt-in checks, text validation, Unicode event batches, drag release and rate limits. The native ABI test substitutes a recording function for SendInput, so it cannot move the runner's mouse.
 - Android CI runs Kotlin JVM tests, including successful and rejected connections to a Python fixture on loopback. It checks movement, buttons, scrolling, shortcuts, Telugu, emoji, maximum-size drafts, Enter, disabled typing and a simulated window change with explicit resume. Gesture and editing tests cover taps, drag cancellation, repeat timing, multi-stroke selection, arrow mappings, line limits and queue ordering.
-- To run fixture tests locally, install `windows/requirements.txt` into the Python environment on PATH. Set `PHONEMOUSE_FIXTURE` to the absolute path to `tests/fixture.py` before starting Gradle. Without this variable, the five integration cases skip locally.
+- Android CI also decodes grayscale QR pixels from the Python encoder at four rotations and checks invalid payloads. These tests cannot reproduce glare, camera focus or phone-specific permission dialogs.
+- To run fixture tests locally, install `windows/requirements.txt` into the Python environment on PATH. Set `PHONEMOUSE_FIXTURE` to the absolute path to `tests/fixture.py` before starting Gradle. Without this variable, the six integration cases skip locally.
 
 ## Hardware acceptance
 
 Record observations without IP addresses, codes or screenshots of the pairing screen.
 
+- [ ] Extract the portable ZIP on a Windows PC without Python and launch PhoneMouse.exe. Check readable sizing at 100%, 125% and 150% display scaling.
+- [ ] Test a real QR with the phone upright and sideways. Verify the camera indicator turns off after scan, cancel, timeout and leaving the app. Decline camera access and confirm manual pairing works.
+- [ ] Cancel the address confirmation. Check that the laptop keeps waiting. Connect, then check that the QR disappears. Stop, start again and verify the code has changed.
+- [ ] Test the emergency stop in two consecutive sessions. Check both the private Wi-Fi and personal hotspot paths.
 - [ ] Local Windows SendInput test moves right once on a normal desktop.
 - [ ] Wrong pairing code fails with no cursor movement.
 - [ ] Correct code pairs over a private LAN. Finger direction matches movement.

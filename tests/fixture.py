@@ -11,7 +11,7 @@ from receiver import handle, new_session
 if sys.argv[1] == "qr":
     from pairing import pairing_qr
     # Fixed, non-secret test pattern. The Kotlin decoder receives only grayscale pixels.
-    qr = pairing_qr("10.232.162.154", "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+    qr = pairing_qr("192.168.100.120", "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
     for row in qr.matrix_iter(scale=6, border=4):
         sys.stdout.buffer.write(bytes(0 if dot else 255 for dot in row))
     sys.exit(0)

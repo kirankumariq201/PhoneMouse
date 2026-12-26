@@ -43,7 +43,7 @@ class PairingTest {
         assertTrue(side >= 120 && side * side == pixels.size)
         repeat(4) {
             val result = parsePairing(readQr(pixels, side, side)!!)!!
-            assertEquals("10.232.162.154", result.host)
+            assertEquals("192.168.100.120", result.host)
             assertEquals(code, result.code)
             pixels = ByteArray(pixels.size) { i -> pixels[(side - 1 - i % side) * side + i / side] }
         }
