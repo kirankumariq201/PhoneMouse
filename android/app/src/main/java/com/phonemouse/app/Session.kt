@@ -35,6 +35,18 @@ internal class Session : AutoCloseable {
     private val transport = Transport()
     private val motion = MotionBuffer()
     private val wake = ArrayBlockingQueue<Unit>(1)
+    @Volatile private var paired = false
+    @Volatile private var started = false
+    @Volatile private var onConnected: (() -> Unit)? = null
+    @Volatile private var onFailed: ((String) -> Unit)? = null
+
+    val isConnected: Boolean get() = paired
+
+    fun setCallbacks(connected: () -> Unit, failed: (String) -> Unit) {
+        onConnected = connected
+        onFailed = failed
+        if (paired) connected()
+    }
     @Volatile private var running = true
 
     fun move(dx: Float, dy: Float) {
@@ -44,14 +56,16 @@ internal class Session : AutoCloseable {
         }
     }
 
-    fun start(address: InetAddress, code: String, connected: () -> Unit, failed: (String) -> Unit) {
+    @Synchronized
+    fun start(address: InetAddress, code: String) {
+        if (started) return
+        started = true
         thread(name = "PhoneMouse", isDaemon = true) {
-            var paired = false
             try {
                 transport.connect(address, code)
                 if (!running) return@thread
                 paired = true
-                connected()
+                onConnected?.invoke()
                 var nextPing = System.nanoTime() + 1_000_000_000L
                 var lastMove = System.nanoTime() - 16_000_000L
                 while (running) {
@@ -73,7 +87,7 @@ internal class Session : AutoCloseable {
                 }
             } catch (e: Exception) {
                 if (running) {
-                    failed(when {
+                    onFailed?.invoke(when {
                         paired -> "Connection lost. Restart the receiver for a new code."
                         e is SSLException -> "Couldn’t verify the laptop. Check the code and device clocks."
                         e is EOFException -> "Pairing rejected. Check the code or restart the receiver."
