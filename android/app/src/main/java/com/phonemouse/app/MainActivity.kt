@@ -511,15 +511,16 @@ private fun ColumnScope.TouchArea(
                     var timer = !selecting
                     try {
                         while (true) {
-                            val event = if (timer) {
+                            var event = if (timer) {
                                 val left = (start.uptimeMillis + 350 - SystemClock.uptimeMillis()).coerceAtLeast(1L)
-                                withTimeoutOrNull(left) { awaitPointerEvent() } ?: run {
-                                    timer = false
-                                    gesture.hold()
-                                    dragging = gesture.dragging
-                                    awaitPointerEvent()
-                                }
+                                withTimeoutOrNull(left) { awaitPointerEvent() }
                             } else awaitPointerEvent()
+                            if (event == null) {
+                                timer = false
+                                gesture.hold()
+                                dragging = gesture.dragging
+                                event = awaitPointerEvent()
+                            }
                             if (event.changes.any { it.isConsumed }) break
                             val touches = event.changes.filter { it.pressed }
                             val time = event.changes.first().uptimeMillis
