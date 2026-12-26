@@ -13,7 +13,7 @@ Version 0.6 adds a **portable Windows app** with a connection window and **offli
 | Device | Download v0.6 | File to open after extraction |
 | --- | --- | --- |
 | Windows laptop | [Portable Windows ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51938696574/artifacts/17908840345) | `PhoneMouse.exe` |
-| Android phone | [Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51938952198/artifacts/17909095910) | `app-debug.apk` |
+| Android phone | [Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51939446459/artifacts/17909176358) | `app-debug.apk` |
 | Windows with Python (optional) | [Windows source ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51938696574/artifacts/17908207356) | `Start-PhoneMouse.cmd` |
 
 These GitHub Actions downloads expire on **9 January 2027**. If a link fails, check that you are signed in, then see [How to get a fresh download](#how-to-get-a-fresh-download).
@@ -27,8 +27,8 @@ If you want to check a file on Windows, open PowerShell in its folder and run `G
 | --- | --- |
 | Portable Windows ZIP | `6fea5fdec7c4456c76a11dc5ab72a73cae58118385ccc4c4ee1f6bbf60a6860f` |
 | Extracted PhoneMouse.exe | `cc6df7c1b8babd6dffbeefd7ad57d2c81ee312fe1542c87fbdd0d63e3294ce4a` |
-| Android ZIP | `06e8ed8b6cc9709821a910ac1c2e9c8047a759f660217327417db81f31abb9d2` |
-| Extracted app-debug.apk | `8e4c5eb8c9c9125f0fa3d73e476b203eabf124cd45a9b32c4fc5bab7781ec973` |
+| Android ZIP | `1120a6d7cf0546d6ecba54eface75e3c3c127ca23c38827aac9f06ec43fd1434` |
+| Extracted app-debug.apk | `2db53e67c5e2b601d2e24608ce7f5b77ff82dc78351356ff818f8712f2d372ca` |
 | Windows source ZIP | `da5f3234b325138e58b6f87b1e77c158d1a69c236b4c25a0280e403543875a22` |
 
 </details>
