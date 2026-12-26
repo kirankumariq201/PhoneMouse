@@ -49,6 +49,15 @@ class ProtocolTests(unittest.TestCase):
                 handle(conn, "abc", Mock(), stop, paired, time.monotonic()+4, sent.append)
             self.assertEqual(sent, ["down", "up"])
 
+    def test_exact_protocol_and_heartbeat_lines(self):
+        conn = Mock()
+        conn.recv.side_effect = [b'{"type":"auth","protocol":"pad3","token":"abc"}\n'
+                                 b'{"type":"ping","seq":1}\n', b""]
+        with self.assertRaises(EOFError):
+            handle(conn, "abc", Mock(), threading.Event(), threading.Event(), time.monotonic()+4)
+        self.assertEqual([item.args[0] for item in conn.sendall.call_args_list],
+                         [b'{"status":"pad3"}\n', b'{"status":"pong"}\n'])
+
     def test_native_event_batches(self):
         mouse = Mouse.__new__(Mouse)
         batches = []

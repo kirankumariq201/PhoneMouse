@@ -190,7 +190,7 @@ def handle(conn, token, move, stop, paired, deadline, action=None):
             if stop.is_set():
                 return
             if command is None:
-                conn.sendall(b'{"status":"pong"}\\n')
+                conn.sendall(b'{"status":"pong"}\n')
             elif isinstance(command, tuple):
                 move(*command)
             elif not upgraded or action is None:
