@@ -34,6 +34,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -161,6 +163,7 @@ private fun PairForm(
     val colors = MaterialTheme.colorScheme
     val validIp = privateIp(ip) != null
     val ready = validCode(code)
+    var reveal by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
         Text("Pair your laptop", style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
@@ -173,7 +176,7 @@ private fun PairForm(
                 if (value.length <= 15 && value.all { it in '0'..'9' || it == '.' }) changeIp(value)
             }, modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
             label = { Text("Laptop IPv4 address") }, placeholder = { Text("192.168.1.12") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             shape = RoundedCornerShape(16.dp)
         )
         Spacer(Modifier.height(15.dp))
@@ -182,9 +185,13 @@ private fun PairForm(
             modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,
-                autoCorrectEnabled = false, keyboardType = KeyboardType.VisiblePassword
+                autoCorrectEnabled = false, keyboardType = KeyboardType.Password
             ),
-            label = { Text("One-time pairing code") }, shape = RoundedCornerShape(16.dp),
+            visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { reveal = !reveal }) { Text(if (reveal) "Hide" else "Show") }
+            },
+            label = { Text("Pairing code") }, shape = RoundedCornerShape(16.dp),
             isError = code.any { it !in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" },
             supportingText = {
                 Text(if (code.any { it !in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" })
@@ -192,7 +199,7 @@ private fun PairForm(
                 else "Enter all 8 groups without spaces.   " + code.length + "/32")
             }
         )
-        if (code.isNotEmpty()) {
+        if (reveal && code.isNotEmpty()) {
             Text(code.chunked(4).joinToString("  "), fontFamily = FontFamily.Monospace,
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
