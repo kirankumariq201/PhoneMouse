@@ -1,39 +1,43 @@
 # PhoneMouse
 
-Use your Android phone as a Windows touchpad and keyboard over private Wi-Fi or a personal hotspot. Version 0.4 adds a bottom **Keyboard** button, repeating **⌫** and a **Select** mode that lets you lift and swipe again while highlighting a long sentence.
+**Point, select and rewrite from your phone.** PhoneMouse turns Android into a Windows touchpad and keyboard over private Wi-Fi or a personal hotspot. Highlight words without dragging, review a replacement with your usual phone keyboard and insert it into your document. No PhoneMouse account, ads or clipboard sync.
 
-**Upgrading from 0.3? Update both devices.** Stop the old receiver with **Ctrl+C**. Extract the new Windows ZIP into a fresh folder. Open the new `Start-PhoneMouse.cmd` and check that its menu says **0.4 Wi-Fi touchpad**. Install the new APK on the phone. If Android reports a signing conflict, uninstall only the old PhoneMouse debug app before installing the new build. Pair with a fresh code.
+Version 0.5 adds word and character editing, a pause when the active Windows window changes, and confirmation from the receiver before an inserted draft clears. See [how it compares with seven alternatives](COMPARISON.md).
+
+**Upgrading from 0.4? Update both devices.** Stop the old receiver with **Ctrl+C**. Extract the new Windows ZIP into a fresh folder. Open the new `Start-PhoneMouse.cmd` and check that its menu says **0.5 Wi-Fi touchpad**. Install the new APK on the phone. If Android reports a signing conflict, uninstall only the old PhoneMouse debug app before installing the new build. Pair with a fresh code. The 0.5 receiver limits older phones running the 0.4 app to touchpad and four shortcuts.
 
 ## Downloads
 
 **Sign in to GitHub in your browser on each device before tapping its link.** These two ZIPs contain the files for the test. **Code → Download ZIP** gives you the source project instead.
 
-| Device | Download v0.4 | File to open after extraction |
+| Device | Download v0.5 | File to open after extraction |
 | --- | --- | --- |
-| Windows laptop | [Download Windows receiver ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51935118447/artifacts/17906559997) | `Start-PhoneMouse.cmd` |
-| Android phone | [Download Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51935380624/artifacts/17907451957) | `app-debug.apk` |
+| Windows laptop | [Download Windows receiver ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51937500485/artifacts/17908171533) | `Start-PhoneMouse.cmd` |
+| Android phone | [Download Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51937758444/artifacts/17908271699) | `app-debug.apk` |
 
 These GitHub Actions downloads expire on **9 January 2027**. If a link fails, check that you are signed in, then see [How to get a fresh download](#how-to-get-a-fresh-download).
 
 <details>
-<summary>Verify the v0.4 downloads with SHA-256</summary>
+<summary>Verify the v0.5 downloads with SHA-256</summary>
 
 If you want to check a file on Windows, open PowerShell in its folder and run `Get-FileHash .\app-debug.apk` or use the ZIP filename. Compare the full value with the corresponding row.
 
 | File | SHA-256 |
 | --- | --- |
-| Windows ZIP | `5c915476e9528eb6faa9bd0945ee4711bb3c5aecf2f357539e8976d2b03721f3` |
-| Android ZIP | `7aaec15a4c9756946848e318d832296f33330441c7d518c329f21368203e46f2` |
-| Extracted app-debug.apk | `844f4e42792b5f24a1a27e13b3654ac2a8370960fc5c45a42800f96abce2cb7a` |
+| Windows ZIP | `6cf27391a20cf7bef3377730544343f0d26607c1602846f0306472603147459d` |
+| Android ZIP | `37df4239867efa8e6bb1fe7be3ef91a9a914eeca267d05e573ff5982c93e1285` |
+| Extracted app-debug.apk | `98cdf5c1efabf432d605db556c451f22f1787ab0b3b57722d4b14c84230e17ef` |
 
 </details>
 
 ## Quick Notepad test for returning users
 
-1. Install both v0.4 builds. On Windows, choose **1**, pick the Wi-Fi address and pair again. Open a blank Notepad tab. Click in the empty line.
-2. Tap **Keyboard** and type a sentence. Hold **⌫** above the keyboard for a second and lift. Confirm deletion stops. Tap **Close**.
-3. Move the pointer to the start of the sentence, tap **Select** and swipe twice, lifting your finger in between. Tap **Done**. The text should stay highlighted.
-4. Tap **Keyboard → Draft**. Type `Hi తెలుగు 🙂`. Confirm the highlighted text stays unchanged until you tap **Insert**. After insertion, tap **Close**. Rotate the phone and check that you can still move the pointer.
+1. Install both v0.5 builds. On Windows, choose **1**, pick the Wi-Fi address and pair again. Click inside a blank Notepad document.
+2. Tap **Keyboard**, type `I like tea` with no trailing space, then tap **Draft** once the input field is empty. Leave the caret after “tea”.
+3. In the row above your phone keyboard, leave **Word** selected, turn on **Select** and tap **←** once. Check that “tea” is highlighted. Use **Char** for smaller adjustments if your editor includes a space.
+4. Write `coffee` on the phone and tap **Insert**. Check for `I like coffee` on the laptop. Try a second example with `తెలుగు 🙂`.
+5. With a new draft on the phone, switch to a separate Windows window and wait a moment. Confirm **Typing paused** appears. Return to the original window, release any modifier keys and tap **Resume**. Check the draft before pressing **Insert**. The app never retries it automatically.
+6. Tap **Close**. Rotate the phone and confirm you can still use the touchpad.
 
 ## First Wi-Fi test
 
@@ -99,7 +103,25 @@ Selection keeps the left mouse button down between swipes. It ends when you pres
 4. For predictive typing, swipe typing, Telugu or emoji, tap **Draft** with an empty field. Write and review one line, then tap **Insert**. Switch back with **Go live**. Each insert allows 384 UTF-16 units, so some emoji count as two or more. Very long passages need several inserts.
 5. The **Enter** button in Live sends a real Enter to Windows. It can submit a form. The keyboard's own **Done** hides the keys without sending Enter. **Close** discards unsent text and returns to the touchpad.
 
-Keep the intended Windows window focused. Avoid passwords, sensitive text and command prompts. PhoneMouse sends ordinary input to the foreground desktop, with no knowledge of which field is active. Use a keyboard you trust and check its network, cloud suggestion and learning settings. Language support also depends on the Windows app and installed fonts.
+### Edit without closing your keyboard
+
+The arrow controls edit the Windows document, even in Draft. The phone keyboard edits your draft locally. When the screen is short, swipe the toolbar sideways to find more controls.
+
+| Control | What it does |
+| --- | --- |
+| **←** and **→** | Move the Windows caret one step. |
+| **Word** or **Char** | Tap to switch between whole words and individual arrow steps. Exact boundaries depend on the editor. |
+| **Select** | Toggle selection for the arrows. While checked, arrows extend or shrink the highlight. Tap again to move normally. |
+| **Copy** | Copy the Windows selection to the Windows clipboard. |
+| **Draft → Insert** | Send the reviewed line as a single batch. A successful Windows input acknowledgement clears the draft. |
+
+### What the window check protects
+
+When you tap **Keyboard**, the receiver remembers the current foreground window identity locally. If a check finds a different window, PhoneMouse pauses. Return to the original window and choose **Resume**. To change the destination, finish or discard your draft, tap **Close**, focus the new document and reopen **Keyboard**.
+
+The check covers the keyboard panel. Touchpad buttons still work in whichever window is active. Windows can change focus between a check and input, and different tabs or fields can share the same window. Check the caret and your last few letters after interruptions. Live input may be dropped. Temporary drafts can be lost if you close the panel or disconnect. Windows input acceptance cannot confirm that an app displayed the text.
+
+Avoid passwords, sensitive text and command prompts. Use a keyboard you trust and check its network, cloud suggestion and learning settings. Language support also depends on the Windows app and installed fonts.
 
 ### How to get a fresh download
 
@@ -116,7 +138,8 @@ If all downloads have expired, a maintainer can select **Run workflow → main �
 | Pairing rejected | Recheck the code, expiry and device clocks. Restart the receiver to create a new one. |
 | Address already in use | Stop the old receiver that uses TCP 5050. |
 | Connection works but the pointer stays still | Use a normal desktop window. Move away from the screen edge. Check the local test and receiver messages. Windows can block input into elevated apps or the lock screen. |
-| No Keyboard button | Check that both builds say 0.4. Stop the receiver, restart with option **1** and pair again. |
+| No Keyboard button | Check that both builds say 0.5. Stop the receiver, restart with option **1** and pair again. |
+| Typing paused | Return to the original window, release physical Ctrl, Alt, Shift and Windows keys, then tap **Resume**. A closed or unavailable window requires reopening the keyboard. |
 | Typing is delayed or words repeat | Try **Draft → Insert** in Notepad. Release modifier keys on the laptop. Some phone keyboards and Windows apps handle composed text differently. |
 | Python is missing | In a VS Code terminal, run `python --version`. If only `py` works, substitute `py -3.12` for the first command below, using your installed version. |
 

@@ -15,28 +15,35 @@ The user transfers the code directly between their own screens. The Android clie
 
 ## Messages
 
-One JSON object per UTF-8 line, at most 512 bytes before LF. The first object contains `type` (auth), `token` and `protocol` (pad4). The receiver replies with `{"status":"kbd4"}` only for a v0.4 session where the Windows user chose option 1 or passed `--keyboard`. Otherwise it replies with `{"status":"pad4"}` and rejects text and Enter. Protocol pad3 clients retain only touchpad and shortcut support. Earlier clients that omit the protocol receive `{"status":"ok"}` and remain restricted to movement and heartbeat. The remaining messages share a strictly increasing positive integer sequence number below 2^63.
+Send one JSON object per UTF-8 line, with a 512-byte limit before LF. The first object contains `type` (auth), `token` and `protocol` (pad5). A Windows session started with option 1 or `--keyboard` responds with `{"status":"kbd5"}` and raises the authenticated line limit to 1,600 bytes. Option 4 responds with `{"status":"pad5"}` and rejects all keyboard panel commands. Older pad3 and pad4 clients retain touchpad and four shortcut support. Clients that omit the protocol receive `{"status":"ok"}` and remain restricted to movement and heartbeat. The remaining messages share a strictly increasing positive integer sequence number below 2^63.
 
 ```json
 {"type":"move","seq":1,"dx":43,"dy":-12}
 {"type":"action","seq":2,"name":"left"}
 {"type":"scroll","seq":3,"steps":-2}
 {"type":"ping","seq":4}
-{"type":"text","seq":5,"data":"SGk="}
-{"type":"action","seq":6,"name":"enter"}
+{"type":"edit","seq":5,"name":"open"}
+{"type":"edit","seq":6,"name":"select_word_left"}
+{"type":"text","seq":7,"data":"SGk="}
+{"type":"edit","seq":8,"name":"enter"}
+{"type":"edit","seq":9,"name":"close"}
 ```
 
-The receiver accepts left, right, down, up, copy, paste, delete and backspace, plus enter when typing is enabled. Scroll accepts nonzero integer wheel steps from −6 to +6. The action limiter allows 18/s with a burst of 12. Each repeated Backspace is an independent press and release. During a drag, only motion, heartbeat and release are accepted. The receiver sends a left-button release in the session cleanup path if the socket fails, times out or is stopped while dragging.
+The touchpad accepts left, right, down, up, copy, paste, delete and backspace. Scroll accepts nonzero integer wheel steps from −6 to +6. The action limiter allows 18/s with a burst of 12. Each repeated Backspace is an independent press and release. During a drag, only motion, heartbeat and release are accepted. The receiver sends a left-button release in the session cleanup path if the socket fails, times out or is stopped while dragging.
 
-Text frames carry Base64 of UTF-8 inside TLS. The last two example frames require typing permission. The receiver checks the encoded size (384 characters), decoded length (1–96 Unicode code points), UTF-8 validity, control characters and line separators. The Android client caps each insert at 384 UTF-16 units and queues all chunks together. Each chunk has at most 96 UTF-16 units and preserves surrogate pairs. A text bucket allows 192 code points/s with a burst of 512. Very rapid large inserts can end the session. Windows sends one batch of Unicode key events per chunk without reading or changing the clipboard. No delivery acknowledgement or replay is attempted if the link fails.
+Keyboard mode requires an explicit `open`. It captures the current foreground window handle, owning process ID and thread ID locally. Every text and editing command rechecks that identity, as does each heartbeat. The fixed editing commands cover arrows by character or word, with and without selection, plus copy, backspace and enter. All commands except heartbeat, text and edits are rejected while the keyboard is open. A missing or changed window or held modifier pauses input. After a pause, the original window must be foreground and the user must tap Resume. Close releases the binding. No window title or document text is read from the PC.
+
+The receiver replies to each keyboard command with `applied` or `paused`. Draft clears only after a successful reply. Live clears on enqueue to keep the phone keyboard responsive. There is no automatic replay after a failure. Recheck the last edit after an interruption. Acceptance by SendInput cannot guarantee a target app displayed the intended text. This check cannot distinguish tabs, fields or documents in a window, or prevent a focus change between the check and injection. It does not restrict the touchpad or replace trust in the paired device.
+
+Text frames carry Base64 of UTF-8 inside TLS. The receiver checks encoded length (at most 1,536 characters), decoded size (1–384 UTF-16 units), UTF-8 validity, control characters and line separators. One insert fits in one frame and one Windows Unicode event batch. A text bucket allows 192 code points/s with a burst of 512. Very rapid large inserts can end the session.
 
 The receiver accepts only integer movements from −200 to 200 on each axis. It sends `{"status":"pong"}` for a ping. There are no per-move acknowledgements. The app coalesces motion samples, caps pending travel and sends a heartbeat roughly once each second. The receiver has a four-second frame deadline and a token bucket allowing 120 frames per second with bursts of 24. These are design limits. Actual speed and latency require measurements on hardware.
 
 ## Automated checks
 
 - Windows CI runs Python unit tests, including a TLS loopback test, keyboard opt-in checks, text validation, Unicode event batches, drag release and rate limits. The native ABI test substitutes a recording function for SendInput, so it cannot move the runner's mouse.
-- Android CI runs Kotlin JVM tests, including successful and rejected connections to a Python fixture on loopback. The fixture records movement, buttons, scrolling and the four named shortcuts, Telugu, emoji and Enter without injecting local input. A second session verifies that typing can be disabled. Gesture tests cover tap count, two-finger contact, drag cancellation, repeat timing, selection across strokes, safe text chunking and queue ordering. The remaining tests check address validation, pairing format, certificate encoding and fractional motion.
-- To run fixture tests locally, install `windows/requirements.txt` into the Python environment on PATH. Set `PHONEMOUSE_FIXTURE` to the absolute path to `tests/fixture.py` before starting Gradle. Without this variable, the four integration cases skip locally.
+- Android CI runs Kotlin JVM tests, including successful and rejected connections to a Python fixture on loopback. It checks movement, buttons, scrolling, shortcuts, Telugu, emoji, maximum-size drafts, Enter, disabled typing and a simulated window change with explicit resume. Gesture and editing tests cover taps, drag cancellation, repeat timing, multi-stroke selection, arrow mappings, line limits and queue ordering.
+- To run fixture tests locally, install `windows/requirements.txt` into the Python environment on PATH. Set `PHONEMOUSE_FIXTURE` to the absolute path to `tests/fixture.py` before starting Gradle. Without this variable, the five integration cases skip locally.
 
 ## Hardware acceptance
 
@@ -53,6 +60,8 @@ Record observations without IP addresses, codes or screenshots of the pairing sc
 - [ ] In Notepad, use **Keyboard** and type a sentence in Live. Confirm composition and spacing, check **Enter** once and hide the IME with its Done key. Try **Show keys** and **Close** in both orientations. Closing must not insert a draft.
 - [ ] With an empty field, select **Draft**. Test suggestions and swipe typing, then insert "Hi తెలుగు 🙂" once. Test the Android keyboard's own Backspace with both pending and committed text.
 - [ ] Restart with Windows option **4**, pair and confirm typing is unavailable while the touchpad and shortcuts still work.
+- [ ] In two separate Notepad windows, try switching windows while typing or holding Backspace. Confirm a pause, zero text sent to the second window, no replay, and that a draft survives the pause. Verify Resume works only in the original window.
+- [ ] Test word and character navigation, selection and Copy, including in landscape with the IME open. Check the last selected space in each Windows editor. Record trial results using the [comparison exercises](COMPARISON.md).
 - [ ] Disconnect Wi-Fi during a drag and check the button releases after the receiver timeout.
 - [ ] Disconnect, switch apps and interrupt Wi-Fi in separate sessions. Confirm the receiver closes and stale commands never replay.
 - [ ] Test Ctrl+C and the registered Ctrl+Alt+F10 shortcut in separate sessions. The old code must not reconnect.
