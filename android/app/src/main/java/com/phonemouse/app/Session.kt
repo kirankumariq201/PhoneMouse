@@ -8,6 +8,8 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** At most one pending update. Discard excess travel rather than replay late input. */
 internal class MotionBuffer {
@@ -38,14 +40,15 @@ internal class MotionBuffer {
 
 internal enum class Action(val wire: String) {
     LEFT("left"), RIGHT("right"), DOWN("down"), UP("up"),
-    ENTER("enter"), COPY("copy"), PASTE("paste"), DELETE("delete"), BACKSPACE("backspace")
+    COPY("copy"), PASTE("paste"), DELETE("delete"), BACKSPACE("backspace")
 }
 
 internal sealed interface Command {
     class Motion(val delta: MotionBuffer = MotionBuffer()) : Command
     class Wheel(var steps: Int) : Command
     class Button(val key: Action) : Command
-    class Text(val value: String) : Command
+    class Key(val key: EditKey, val generation: Long, val created: Long = System.nanoTime()) : Command
+    class Text(val value: String, val generation: Long, val ack: ((Boolean) -> Unit)?) : Command
 }
 
 /** Only adjacent pointer samples merge. A click or drag boundary always keeps its order. */
@@ -63,12 +66,8 @@ internal class Inputs {
         return true
     }
 
-    @Synchronized fun insert(text: String): Boolean {
-        val parts = textChunks(text)
-        if (parts.isEmpty() || queue.size + parts.size > 24) return false
-        for (part in parts) queue.addLast(Command.Text(part))
-        return true
-    }
+    @Synchronized fun insert(text: String, generation: Long, ack: ((Boolean) -> Unit)? = null) =
+        validLine(text) && add(Command.Text(text, generation, ack))
 
     @Synchronized fun move(x: Float, y: Float): Boolean {
         val motion = queue.lastOrNull() as? Command.Motion ?: Command.Motion().also {
@@ -92,29 +91,68 @@ internal class Session : AutoCloseable {
 
     private var held = false
     private var lastBackspace: Long? = null
+    private val window = MutableStateFlow(WindowState.CLOSED)
+    val windowState = window.asStateFlow()
+    @Volatile private var generation = 0L
 
-    @Synchronized fun type(text: String): Boolean {
-        if (!running || held || !typingAllowed || !inputs.insert(text)) return false
+    @Synchronized fun type(text: String, ack: ((Boolean) -> Unit)? = null): Boolean {
+        if (!running || held || !typingAllowed || window.value != WindowState.READY ||
+            !inputs.insert(text, generation, ack)) return false
         signal(true)
         return true
     }
 
-    fun move(dx: Float, dy: Float) = signal(inputs.move(dx, dy))
+    @Synchronized fun edit(key: EditKey) {
+        if (!running || !typingAllowed) return
+        when (key) {
+            EditKey.OPEN -> {
+                if (window.value != WindowState.CLOSED) return
+                if (held) action(Action.UP)
+                generation++
+                window.value = WindowState.CHECKING
+            }
+            EditKey.CLOSE -> {
+                if (window.value == WindowState.CLOSED) return
+                generation++
+                window.value = WindowState.CLOSED
+            }
+            EditKey.RESUME -> {
+                if (window.value != WindowState.PAUSED) return
+                generation++
+                window.value = WindowState.CHECKING
+            }
+            else -> if (window.value != WindowState.READY ||
+                (key == EditKey.BACKSPACE && tooSoon())) return
+        }
+        signal(inputs.add(Command.Key(key, generation)))
+    }
+
+    private fun tooSoon(): Boolean {
+        val now = System.nanoTime()
+        if (lastBackspace?.let { now - it < 60_000_000L } == true) return true
+        lastBackspace = now
+        return false
+    }
+
+    @Synchronized private fun result(id: Long, ok: Boolean) {
+        if (generation == id && window.value != WindowState.CLOSED) {
+            window.value = if (ok) WindowState.READY else WindowState.PAUSED
+        }
+    }
+
+    @Synchronized fun move(dx: Float, dy: Float) {
+        if (window.value == WindowState.CLOSED) signal(inputs.move(dx, dy))
+    }
     @Synchronized fun action(key: Action) {
         if (!running || (held && key != Action.UP) || (!held && key == Action.UP)) return
-        if (key == Action.ENTER && !typingAllowed) return
-        if (key == Action.BACKSPACE) {
-            // Some phone keyboards accelerate held Delete past the receiver's budget.
-            val now = System.nanoTime()
-            if (lastBackspace?.let { now - it < 60_000_000L } == true) return
-            lastBackspace = now
-        }
+        if (window.value != WindowState.CLOSED || (key == Action.BACKSPACE && tooSoon())) return
         held = key == Action.DOWN
         signal(inputs.add(Command.Button(key)))
     }
 
     @Synchronized fun scroll(steps: Int) {
-        if (!held) signal(inputs.add(Command.Wheel(steps.coerceIn(-6, 6))))
+        if (!held && window.value == WindowState.CLOSED)
+            signal(inputs.add(Command.Wheel(steps.coerceIn(-6, 6))))
     }
 
     private fun signal(accepted: Boolean) {
@@ -148,14 +186,29 @@ internal class Session : AutoCloseable {
                                     if (x != 0 || y != 0) transport.move(x, y)
                                 }
                                 is Command.Button -> transport.action(command.key)
-                                is Command.Text -> transport.text(command.value)
+                                is Command.Key -> {
+                                    val control = command.key == EditKey.OPEN || command.key == EditKey.CLOSE ||
+                                        command.key == EditKey.RESUME
+                                    // Never replay queued keystrokes after a pause, close or resume.
+                                    if (!control && (command.generation != generation ||
+                                            window.value != WindowState.READY ||
+                                            System.nanoTime() - command.created > 350_000_000L)) continue
+                                    result(command.generation, transport.edit(command.key))
+                                }
+                                is Command.Text -> {
+                                    val current = command.generation == generation && window.value == WindowState.READY
+                                    val ok = current && transport.text(command.value)
+                                    if (current) result(command.generation, ok)
+                                    command.ack?.invoke(ok)
+                                }
                                 is Command.Wheel -> if (command.steps != 0) transport.scroll(command.steps)
                             }
                         }
                         nextFrame = System.nanoTime() + 16_000_000L
                     }
                     if (running && System.nanoTime() >= nextPing) {
-                        transport.ping()
+                        val id = generation
+                        if (!transport.ping() && window.value == WindowState.READY) result(id, false)
                         nextPing = System.nanoTime() + 1_000_000_000L
                     }
                 }
@@ -163,7 +216,7 @@ internal class Session : AutoCloseable {
                 if (running) failed(when {
                     paired -> "Connection lost. Restart the receiver for a new code."
                     e is SSLException -> "Couldn’t verify the laptop. Check the code and device clocks."
-                    e is EOFException -> "Pairing rejected. Check the code and use the Windows 0.4 receiver."
+                    e is EOFException -> "Pairing rejected. Check the code and use the Windows 0.5 receiver."
                     e is ConnectException || e is SocketTimeoutException ->
                         "Laptop unreachable. Check Wi-Fi, the IPv4 address and receiver."
                     else -> "Couldn’t connect. Check the network and Windows receiver version."

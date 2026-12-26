@@ -92,10 +92,10 @@ internal class Transport : AutoCloseable {
         tls.soTimeout = 4000
         tls.startHandshake()
         input = BufferedInputStream(tls.inputStream)
-        send("""{"type":"auth","protocol":"pad4","token":"%s"}""".replace("%s", code.takeLast(8)))
+        send("""{"type":"auth","protocol":"pad5","token":"%s"}""".replace("%s", code.takeLast(8)))
         typingAllowed = when (response()) {
-            """{"status":"kbd4"}""" -> true
-            """{"status":"pad4"}""" -> false
+            """{"status":"kbd5"}""" -> true
+            """{"status":"pad5"}""" -> false
             else -> throw IOException("Incompatible receiver")
         }
     }
@@ -112,12 +112,26 @@ internal class Transport : AutoCloseable {
         send("""{"type":"action","seq":$sequence,"name":"$wire"}""")
     }
 
-    fun text(value: String) {
+    fun edit(key: EditKey): Boolean {
         check(typingAllowed)
-        require(value.length in 1..96)
+        sequence++
+        send("""{"type":"edit","seq":$sequence,"name":"${key.wire}"}""")
+        return acknowledged()
+    }
+
+    fun text(value: String): Boolean {
+        check(typingAllowed)
+        require(validLine(value))
         val data = Base64.getEncoder().encodeToString(value.toByteArray(Charsets.UTF_8))
         sequence++
         send("""{"type":"text","seq":$sequence,"data":"$data"}""")
+        return acknowledged()
+    }
+
+    private fun acknowledged(): Boolean = when (response()) {
+        """{"status":"applied"}""" -> true
+        """{"status":"paused"}""" -> false
+        else -> throw IOException("Unexpected keyboard reply")
     }
 
     fun scroll(steps: Int) {
@@ -126,10 +140,14 @@ internal class Transport : AutoCloseable {
         send("""{"type":"scroll","seq":$sequence,"steps":$steps}""")
     }
 
-    fun ping() {
+    fun ping(): Boolean {
         sequence++
         send("""{"type":"ping","seq":$sequence}""")
-        if (response() != """{"status":"pong"}""") throw IOException("Invalid heartbeat")
+        return when (response()) {
+            """{"status":"pong"}""" -> true
+            """{"status":"paused"}""" -> false
+            else -> throw IOException("Invalid heartbeat")
+        }
     }
 
     private fun send(frame: String) {

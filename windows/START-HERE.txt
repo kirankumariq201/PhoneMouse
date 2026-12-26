@@ -1,4 +1,4 @@
-PhoneMouse 0.4  |  Wi-Fi touchpad and keyboard
+PhoneMouse 0.5  |  Wi-Fi touchpad and keyboard
 ===========================================
 
 1. In Windows, extract this entire ZIP. Keep these files together. Stop any
@@ -23,11 +23,17 @@ PhoneMouse 0.4  |  Wi-Fi touchpad and keyboard
 7. Test in a blank Notepad window. Aim at the start of a sentence, tap
    Select and swipe. Lift and swipe again. Tap Done to release, or Copy.
    Hold the backspace button for repeated taps. Lift to stop.
-8. Tap Keyboard at the bottom. Live sends committed text. For composing,
+8. Focus your document, then tap Keyboard. Live sends committed text. For composing,
    tap Draft before typing, review one line, then tap Insert. Only the
    on-screen Enter button sends Enter. Close discards unsent edits.
    Confirm which Windows app has focus. Avoid passwords and terminals.
-9. Tap Disconnect to stop. Launch again for a fresh code.
+9. Turn on Select and tap the arrows to highlight words. Tap Word to
+   switch to finer selection. Test on disposable text in Notepad.
+   If typing pauses, return to the original window, release any held
+   modifiers and tap Resume. Check any draft before tapping Insert again.
+   Close and reopen Keyboard to change windows. Check the selected field
+   yourself. The guard cannot detect tab or field changes in one window.
+10. Tap Disconnect to stop. Launch again for a fresh code.
 
 Stop with Ctrl+C in the receiver window or Ctrl+Alt+F10 when listed.
 If you see "Waiting for your phone" this is expected until pairing.

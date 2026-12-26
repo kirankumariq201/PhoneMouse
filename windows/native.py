@@ -30,8 +30,8 @@ def pointer(flag, dx=0, dy=0, data=0):
 
 
 def key_event(vk, up=False):
-    # Distinguish the dedicated Delete key from the keypad key.
-    flags = (2 if up else 0) | (1 if vk == 0x2E else 0)
+    # Windows distinguishes the dedicated navigation keys from the keypad.
+    flags = (2 if up else 0) | (1 if vk in (0x25, 0x27, 0x2E) else 0)
     return Input(1, InputData(key=KeyboardInput(vk, 0, flags, 0, 0)))
 
 
@@ -47,6 +47,15 @@ def unicode_events(value):
 SHORTCUTS = {"copy": (0x11, 0x43), "paste": (0x11, 0x56),
              "delete": (0x2E,), "backspace": (0x08,)}
 
+# This allowlist has no mechanism to specify arbitrary virtual keys.
+EDIT_KEYS = {
+    "char_left": (0x25,), "char_right": (0x27,),
+    "word_left": (0x11, 0x25), "word_right": (0x11, 0x27),
+    "select_char_left": (0x10, 0x25), "select_char_right": (0x10, 0x27),
+    "select_word_left": (0x11, 0x10, 0x25), "select_word_right": (0x11, 0x10, 0x27),
+    "copy": SHORTCUTS["copy"], "backspace": SHORTCUTS["backspace"], "enter": (0x0D,),
+}
+
 
 class Mouse:
     def __init__(self):
@@ -57,6 +66,21 @@ class Mouse:
         self.key_state = user.GetAsyncKeyState
         self.key_state.argtypes = [ctypes.c_int]
         self.key_state.restype = ctypes.c_short
+        self.get_window = user.GetForegroundWindow
+        self.get_window.argtypes = []
+        self.get_window.restype = wintypes.HWND
+        self.get_owner = user.GetWindowThreadProcessId
+        self.get_owner.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        self.get_owner.restype = wintypes.DWORD
+
+    def foreground(self):
+        """Local identity only. Never read window titles, documents or field contents."""
+        hwnd = self.get_window()
+        pid = wintypes.DWORD()
+        if not hwnd:
+            return None
+        thread = self.get_owner(hwnd, ctypes.byref(pid))
+        return (hwnd, pid.value, thread) if thread and pid.value else None
 
     def _send(self, *events):
         batch = (Input * len(events))(*events)
@@ -77,7 +101,7 @@ class Mouse:
 
     def type_text(self, value):
         if self._modifier_held():
-            raise OSError("Windows rejected text with a modifier held. Release keyboard modifiers.")
+            return False
         self._send(*unicode_events(value))
 
     def action(self, command):
@@ -91,12 +115,12 @@ class Mouse:
             self._send(pointer(2))
         elif command == "up":
             self._send(pointer(4))
-        elif command in SHORTCUTS or command == "enter":
+        elif command in SHORTCUTS or command in EDIT_KEYS:
             # A held physical modifier must never turn Delete into Shift+Delete.
             if self._modifier_held():
                 print("Shortcut skipped. Release keyboard modifiers.", flush=True)
-                return
-            keys = (0x0D,) if command == "enter" else SHORTCUTS[command]
+                return False
+            keys = EDIT_KEYS[command] if command in EDIT_KEYS else SHORTCUTS[command]
             self._send(*(key_event(k) for k in keys),
                        *(key_event(k, up=True) for k in reversed(keys)))
         else:

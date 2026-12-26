@@ -38,6 +38,7 @@ class TransportTest {
 
     @Test fun movementAndHeartbeat() = fixture("ok")
     @Test fun typingDisabled() = fixture("touch")
+    @Test fun pauseWithoutReplayAndExplicitResume() = fixture("switch")
     @Test fun incorrectPin() = fixture("pin")
     @Test fun incorrectToken() = fixture("token")
 
@@ -69,13 +70,29 @@ class TransportTest {
                     client.action(Action.DELETE)
                     client.action(Action.BACKSPACE)
                     assertTrue(client.typingAllowed)
-                    client.text("Hi తెలుగు 🙂")
-                    client.action(Action.ENTER)
-                    client.ping()
+                    assertTrue(client.edit(EditKey.OPEN))
+                    assertTrue(client.edit(EditKey.SELECT_WORD_LEFT))
+                    assertTrue(client.text("Hi తెలుగు 🙂"))
+                    assertTrue(client.text("త".repeat(384)))
+                    assertTrue(client.edit(EditKey.ENTER))
+                    assertTrue(client.edit(EditKey.CLOSE))
+                    assertTrue(client.ping())
+                } else if (mode == "switch") {
+                    connect()
+                    assertTrue(client.edit(EditKey.OPEN))
+                    assertFalse(client.text("blocked"))
+                    assertFalse(client.edit(EditKey.BACKSPACE))
+                    assertFalse(client.ping())
+                    assertFalse(client.edit(EditKey.RESUME))
+                    assertTrue(client.edit(EditKey.RESUME))
+                    assertTrue(client.text("confirmed"))
+                    assertTrue(client.edit(EditKey.CLOSE))
+                    assertTrue(client.ping())
                 } else if (mode == "touch") {
                     connect()
                     assertFalse(client.typingAllowed)
                     assertThrows(IllegalStateException::class.java) { client.text("blocked") }
+                    assertThrows(IllegalStateException::class.java) { client.edit(EditKey.OPEN) }
                     client.ping()
                 } else {
                     assertThrows(IOException::class.java) { connect() }

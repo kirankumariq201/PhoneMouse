@@ -17,17 +17,24 @@ with socket.socket() as server:
     raw, _ = server.accept()
     moves, actions, typed = [], [], []
     paired = Event()
+    # OPEN captures and rechecks A. Text sees B. Resume first sees B, then A.
+    windows = iter(["A", "A", "B", "B", "A", "A"])
+    def foreground():
+        return next(windows) if sys.argv[1] == "switch" else "A"
     try:
         with raw, ctx.wrap_socket(raw, server_side=True) as conn:
             handle(conn, key, lambda dx,dy: moves.append((dx,dy)), Event(),
                    paired, time.monotonic() + 10, actions.append,
-                   None if sys.argv[1] == "touch" else typed.append)
+                   None if sys.argv[1] == "touch" else typed.append, foreground)
     except (EOFError, OSError, ValueError):
         pass
     if sys.argv[1] == "ok":
         assert paired.is_set() and moves == [(43, -12)]
-        assert actions == ["left", "right", -2, "down", "up", "copy", "paste", "delete", "backspace", "enter"]
-        assert typed == ["Hi తెలుగు 🙂"]
+        assert actions == ["left", "right", -2, "down", "up", "copy", "paste", "delete",
+                           "backspace", "select_word_left", "enter"]
+        assert typed == ["Hi తెలుగు 🙂", "త" * 384]
+    elif sys.argv[1] == "switch":
+        assert paired.is_set() and not actions and typed == ["confirmed"]
     elif sys.argv[1] == "touch":
         assert paired.is_set() and not (moves or actions or typed)
     else:

@@ -54,28 +54,35 @@ class EditingTest {
         }
     }
 
-    @Test fun unicodeChunksNeverTearSurrogates() {
+    @Test fun unicodeLineIsBoundedAndNeverTearsSurrogates() {
         val line = "x".repeat(95) + "🙂 తెలుగు " + "界".repeat(250)
-        val parts = textChunks(line)
-        assertEquals(line, parts.joinToString(""))
-        assertTrue(parts.all { it.length <= 96 && it.toByteArray().size <= 288 })
-        assertTrue(parts[1].startsWith("🙂"))
+        assertTrue(validLine(line))
+        assertTrue(validLine("🙂".repeat(192)))
+        assertFalse(validLine("🙂".repeat(193)))
         for (bad in listOf("", "x".repeat(385), "a\nb", "\r", "\t", "\u0000", "\ud800", "\u2028")) {
-            assertTrue(textChunks(bad).isEmpty())
+            assertFalse(validLine(bad))
         }
     }
 
     @Test fun textQueueIsAtomicAndOrdered() {
         val queue = Inputs()
-        repeat(23) { queue.add(Command.Button(Action.LEFT)) }
-        assertFalse(queue.insert("a".repeat(97)))
-        assertEquals(23, queue.drain().size)
-        assertTrue(queue.insert("b".repeat(97)))
-        queue.add(Command.Button(Action.ENTER))
+        repeat(24) { queue.add(Command.Button(Action.LEFT)) }
+        assertFalse(queue.insert("a".repeat(97), 1))
+        assertEquals(24, queue.drain().size)
+        assertTrue(queue.insert("b".repeat(384), 1))
+        queue.add(Command.Key(EditKey.ENTER, 1))
         val parts = queue.drain()
-        assertEquals(3, parts.size)
-        assertEquals("b".repeat(96), (parts[0] as Command.Text).value)
-        assertEquals("b", (parts[1] as Command.Text).value)
-        assertEquals(Action.ENTER, (parts[2] as Command.Button).key)
+        assertEquals(2, parts.size)
+        assertEquals("b".repeat(384), (parts[0] as Command.Text).value)
+        assertEquals(EditKey.ENTER, (parts[1] as Command.Key).key)
+    }
+
+    @Test fun editorArrowMappings() {
+        for (words in listOf(true, false)) for (select in listOf(true, false))
+            for (left in listOf(true, false)) {
+                val expected = (if (select) "select_" else "") + (if (words) "word_" else "char_") +
+                    (if (left) "left" else "right")
+                assertEquals(expected, arrowKey(words, select, left).wire)
+            }
     }
 }

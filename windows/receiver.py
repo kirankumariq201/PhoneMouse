@@ -16,10 +16,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event
 
-from native import Mouse, SHORTCUTS, install_stop_hotkey
+from native import EDIT_KEYS, Mouse, SHORTCUTS, install_stop_hotkey
 
 PORT = 5050
 MAX_LINE = 512
+MAX_EDIT_LINE = 1600
 PAIR_SECONDS = 300
 MAX_ATTEMPTS = 5
 PRIVATE = tuple(ipaddress.IPv4Network(x) for x in
@@ -99,13 +100,13 @@ class Frames:
     def __init__(self, conn, stop):
         self.conn, self.stop, self.buffer = conn, stop, b""
 
-    def read(self, seconds=4):
+    def read(self, seconds=4, maximum=MAX_LINE):
         deadline = time.monotonic() + seconds
         while b"\n" not in self.buffer:
             remaining = deadline - time.monotonic()
             if self.stop.is_set() or remaining <= 0:
                 raise TimeoutError("Frame deadline")
-            if len(self.buffer) > MAX_LINE:
+            if len(self.buffer) > maximum:
                 raise ValueError("Frame size")
             self.conn.settimeout(min(remaining, 0.25))
             try:
@@ -116,7 +117,7 @@ class Frames:
                 raise EOFError()
             self.buffer += chunk
         line, self.buffer = self.buffer.split(b"\n", 1)
-        if not line or len(line) > MAX_LINE:
+        if not line or len(line) > maximum:
             raise ValueError("Frame size")
         value = json.loads(line.decode("utf-8"), object_pairs_hook=unique_keys)
         if type(value) is not dict:
@@ -135,25 +136,64 @@ class TextInput:
     value: str
 
 
-def decode_text(data):
-    if type(data) is not str or not 1 <= len(data) <= 384:
+@dataclass(frozen=True)
+class Edit:
+    name: str
+
+
+class WindowGuard:
+    """Pin the foreground window while the phone's keyboard panel is open."""
+    def __init__(self, foreground):
+        self.foreground = foreground
+        self.opened = False
+        self.target = None
+        self.paused = False
+
+    def check(self):
+        if not self.opened:
+            raise ValueError("Open the keyboard first")
+        if not self.target or self.paused or self.foreground() != self.target:
+            self.paused = True
+        return not self.paused
+
+    def control(self, name):
+        if name == "close":
+            self.opened, self.target, self.paused = False, None, False
+            return True
+        if name == "open" and not self.opened:
+            self.opened = True
+            self.target = self.foreground()
+        elif name == "resume" and self.opened:
+            self.paused = False
+        else:
+            raise ValueError("Invalid keyboard transition")
+        return self.check()
+
+
+def decode_text(data, units=96):
+    if type(data) is not str or not 1 <= len(data) <= units * 4:
         raise ValueError("Invalid text size")
     value = base64.b64decode(data, validate=True).decode("utf-8")
-    if not 1 <= len(value) <= 96:
+    if not 1 <= len(value.encode("utf-16-le")) // 2 <= units:
         raise ValueError("Invalid character count")
     if any(ord(ch) < 32 or 127 <= ord(ch) <= 159 or ord(ch) in (0x2028, 0x2029) for ch in value):
         raise ValueError("Control characters are not text")
     return TextInput(value)
 
 
-def parse_command(frame, last):
+def parse_command(frame, last, editor=False):
     seq = frame.get("seq")
     if type(seq) is not int or not last < seq < 2**63:
         raise ValueError("Invalid sequence")
     if frame.get("type") == "ping" and set(frame) == {"type", "seq"}:
         return seq, None
     if frame.get("type") == "text" and set(frame) == {"type", "seq", "data"}:
-        return seq, decode_text(frame["data"])
+        return seq, decode_text(frame["data"], 384 if editor else 96)
+    if editor and frame.get("type") == "edit" and set(frame) == {"type", "seq", "name"}:
+        name = frame["name"]
+        if type(name) is str and (name in EDIT_KEYS or name in ("open", "resume", "close")):
+            return seq, Edit(name)
+        raise ValueError("Unsupported edit")
     if frame.get("type") == "action" and set(frame) == {"type", "seq", "name"}:
         name = frame["name"]
         if type(name) is str and (name in ("left", "right", "down", "up", "enter") or name in SHORTCUTS):
@@ -187,33 +227,39 @@ class RateLimit:
         self.allowance -= amount
 
 
-def handle(conn, token, move, stop, paired, deadline, action=None, type_text=None):
+def handle(conn, token, move, stop, paired, deadline, action=None, type_text=None, foreground=None):
     frames = Frames(conn, stop)
     auth = frames.read(min(4, deadline - time.monotonic()))
     protocol = auth.get("protocol")
-    upgraded = protocol in ("pad3", "pad4")
-    typing = protocol == "pad4" and type_text is not None
+    upgraded = protocol in ("pad3", "pad4", "pad5")
+    typing = protocol == "pad5" and type_text is not None and foreground is not None
+    guard = WindowGuard(foreground) if typing else None
     if upgraded:
         del auth["protocol"]
     if stop.is_set() or time.monotonic() >= deadline or not authenticated(auth, token):
         raise ValueError("Authorization failed")
     paired.set()
-    status = ("kbd4" if typing else protocol) if upgraded else "ok"
+    status = ("kbd5" if typing else protocol) if upgraded else "ok"
     conn.sendall((json.dumps({"status": status}, separators=(",", ":")) + "\n").encode("ascii"))
-    print("Connected. PhoneMouse 0.4 is ready.", flush=True)
+    print("Connected. PhoneMouse 0.5 is ready.", flush=True)
     last, limit = 0, RateLimit()
     discrete = RateLimit(12., 18.)
     characters = RateLimit(512., 192.)
     dragging = False
     try:
         while not stop.is_set():
-            frame = frames.read()
+            frame = frames.read(maximum=MAX_EDIT_LINE if typing else MAX_LINE)
             limit.take()
-            last, command = parse_command(frame, last)
+            last, command = parse_command(frame, last, typing)
             if stop.is_set():
                 return
             if command is None:
-                conn.sendall(b'{"status":"pong"}\n')
+                if guard and guard.opened and not guard.check():
+                    conn.sendall(b'{"status":"paused"}\n')
+                else:
+                    conn.sendall(b'{"status":"pong"}\n')
+            elif guard and guard.opened and not isinstance(command, (Edit, TextInput)):
+                raise ValueError("Close the keyboard before using touchpad controls")
             elif isinstance(command, tuple):
                 move(*command)
             elif not upgraded or action is None:
@@ -224,14 +270,26 @@ def handle(conn, token, move, stop, paired, deadline, action=None, type_text=Non
                     dragging = False
             elif dragging:
                 raise ValueError("Only movement and release are valid during drag")
-            elif isinstance(command, TextInput):
-                if not typing:
+            elif isinstance(command, (Edit, TextInput)):
+                if guard is None:
                     raise ValueError("Typing is disabled")
-                characters.take(len(command.value))
-                type_text(command.value)
+                if isinstance(command, TextInput):
+                    characters.take(len(command.value))
+                    ok = guard.check()
+                    if ok:
+                        ok = type_text(command.value) is not False
+                else:
+                    discrete.take()
+                    if command.name in EDIT_KEYS:
+                        ok = guard.check() and action(command.name) is not False
+                    else:
+                        ok = guard.control(command.name)
+                if not ok:
+                    guard.paused = True
+                conn.sendall(b'{"status":"applied"}\n' if ok else b'{"status":"paused"}\n')
             else:
-                if command == "enter" and not typing:
-                    raise ValueError("Typing is disabled")
+                if command == "enter":
+                    raise ValueError("Enter requires a guarded edit")
                 if isinstance(command, str):
                     discrete.take()
                 dragging = command == "down"
@@ -241,7 +299,7 @@ def handle(conn, token, move, stop, paired, deadline, action=None, type_text=Non
             action("up")
 
 
-def serve(host, stop, move, action, type_text=None):
+def serve(host, stop, move, action, type_text=None, foreground=None):
     context, pin, token = new_session(host)
     paired = Event()
     with socket.socket() as server:
@@ -252,7 +310,7 @@ def serve(host, stop, move, action, type_text=None):
         server.settimeout(0.25)
         print(f"\nLaptop IPv4    {host}  (TCP {PORT})")
         print("Pairing allows mouse gestures and Copy, Paste, Delete and Backspace.")
-        print("Typing and Enter enabled for the active Windows window." if type_text else
+        print("PhoneMouse 0.5 keyboard enabled. Focus a document before tapping Keyboard." if type_text else
               "Mobile typing disabled for this session.")
         print("Pairing code   " + " ".join(textwrap.wrap(pin + token, 4)))
         print("Keep this code private. It expires in 5 minutes or after one session.")
@@ -270,7 +328,7 @@ def serve(host, stop, move, action, type_text=None):
                     raw.settimeout(4)
                     with context.wrap_socket(raw, server_side=True) as conn:
                         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                        handle(conn, token, move, stop, paired, deadline, action, type_text)
+                        handle(conn, token, move, stop, paired, deadline, action, type_text, foreground)
             except (OSError, EOFError, ValueError, RecursionError) as error:
                 if paired.is_set():
                     if isinstance(error, OSError) and str(error).startswith("Windows rejected"):
@@ -307,7 +365,8 @@ def main():
             print("Emergency stop from the desktop: Ctrl+Alt+F10")
         else:
             print("Global stop shortcut unavailable. Use Ctrl+C in this window.")
-        serve(host, stop, mouse.move, mouse.action, mouse.type_text if args.keyboard else None)
+        serve(host, stop, mouse.move, mouse.action, mouse.type_text if args.keyboard else None,
+              mouse.foreground)
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError, EOFError) as error:

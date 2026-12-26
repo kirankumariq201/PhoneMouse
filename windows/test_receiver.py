@@ -1,6 +1,7 @@
 import base64
 import ctypes
 import hashlib
+import json
 import os
 import socket
 import ssl
@@ -10,11 +11,77 @@ import unittest
 from unittest.mock import Mock, patch
 
 from native import Input, Mouse
-from receiver import (Frames, RateLimit, authenticated, handle, local_address,
+from receiver import (Frames, RateLimit, WindowGuard, authenticated, handle, local_address,
                       new_session, parse_command)
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_focus_latches_until_original_window_and_resume(self):
+        identity = Mock(return_value=(17, 6, 8))
+        guard = WindowGuard(identity)
+        with self.assertRaises(ValueError):
+            guard.check()
+        self.assertTrue(guard.control("open"))
+        identity.return_value = (17, 7, 8)
+        self.assertFalse(guard.check())
+        self.assertFalse(guard.control("resume"))
+        identity.return_value = (17, 6, 8)
+        self.assertFalse(guard.check())
+        self.assertTrue(guard.control("resume"))
+        self.assertTrue(guard.control("close"))
+        identity.return_value = None
+        self.assertFalse(guard.control("open"))
+        self.assertFalse(guard.check())
+
+    def test_guarded_keyboard_filters(self):
+        for name in ("paste", "delete", "run", "ctrl", "alt", ["open"], None):
+            with self.assertRaises(ValueError):
+                parse_command(dict(type="edit", seq=1, name=name), 0, True)
+        for frame in [dict(type="edit", seq=1, name="open", extra=1),
+                      dict(type="action", seq=1, name="select_word_left")]:
+            with self.assertRaises(ValueError):
+                parse_command(frame, 0, True)
+        with self.assertRaises(ValueError):
+            parse_command(dict(type="edit", seq=1, name="open"), 0)
+        for value in ("🙂"*193, "x"*385, "before\nnext"):
+            data = base64.b64encode(value.encode()).decode()
+            with self.assertRaises(ValueError):
+                parse_command(dict(type="text", seq=1, data=data), 0, True)
+
+    def test_guarded_keyboard_fail_closed(self):
+        for enabled, commands in [
+            (False, [("edit", "open")]), (True, [("edit", "word_left")]),
+            (True, [("edit", "open"), ("action", "backspace")]),
+            (True, [("action", "enter")]), (True, [("edit", "open"), ("edit", "open")])
+        ]:
+            fake, pressed, typed = Mock(), Mock(), Mock()
+            payload = [dict(type="auth", protocol="pad5", token="abc")]
+            payload.extend(dict(type=kind, name=name, seq=i)
+                           for i, (kind, name) in enumerate(commands, 1))
+            fake.recv.side_effect = [b"".join(json.dumps(x).encode()+b"\n" for x in payload), b""]
+            with self.assertRaises(ValueError):
+                handle(fake, "abc", Mock(), threading.Event(), threading.Event(), time.monotonic()+4,
+                       pressed, typed if enabled else None, lambda: 5)
+            pressed.assert_not_called()
+            typed.assert_not_called()
+
+    def test_word_and_character_batches_release_modifiers(self):
+        mouse = Mouse.__new__(Mouse)
+        mouse.key_state = lambda _: 0
+        batches = []
+        def capture(count, events, size):
+            batches.append([(e.key.wVk, e.key.dwFlags) for e in events])
+            return count
+        mouse.send = capture
+        mouse.action("select_word_left")
+        mouse.action("char_right")
+        self.assertEqual(batches, [
+            [(17, 0), (16, 0), (37, 1), (37, 3), (16, 2), (17, 2)],
+            [(39, 1), (39, 3)]])
+        mouse.key_state = lambda _: 0x8000
+        self.assertFalse(mouse.action("select_word_right"))
+        self.assertEqual(len(batches), 2)
+
     def test_auth(self):
         self.assertTrue(authenticated({"type": "auth", "token": "a"}, "a"))
         for value in ("b", 3, None, ["a"], True):
@@ -92,8 +159,7 @@ class ProtocolTests(unittest.TestCase):
                                       for flag in (4, 6)])
         self.assertEqual(batches[1], [(13, 0, 0), (13, 0, 2)])
         mouse.key_state = lambda vk: 0x8000
-        with self.assertRaises(OSError):
-            mouse.type_text("blocked")
+        self.assertFalse(mouse.type_text("blocked"))
         mouse.action("enter")
         self.assertEqual(len(batches), 2)
 

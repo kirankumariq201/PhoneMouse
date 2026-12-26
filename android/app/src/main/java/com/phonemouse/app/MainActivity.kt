@@ -267,7 +267,7 @@ private fun PairForm(
             Text(if (busy) "Cancel pairing" else "Connect", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(18.dp))
-        Text("PhoneMouse 0.4 • Use the Windows 0.4 receiver. Leaving the app ends the session.",
+        Text("PhoneMouse 0.5 • Use the Windows 0.5 receiver. Leaving the app ends the session.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     }
 }
@@ -440,21 +440,25 @@ private fun Shortcuts(session: Session, selecting: Boolean, release: () -> Unit)
 }
 
 @Composable
-internal fun RepeatBackspace(session: Session, modifier: Modifier, enabled: Boolean = true) {
+internal fun RepeatBackspace(session: Session, modifier: Modifier, enabled: Boolean = true,
+                            inKeyboard: Boolean = false) {
+    fun erase() {
+        if (inKeyboard) session.edit(EditKey.BACKSPACE) else session.action(Action.BACKSPACE)
+    }
     var pressed by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val input = if (!enabled) Modifier else Modifier
         .semantics {
             contentDescription = "Backspace, hold to repeat"
             role = Role.Button
-            onClick { session.action(Action.BACKSPACE); true }
+            onClick { erase(); true }
         }
-        .pointerInput(session) {
+        .pointerInput(session, inKeyboard) {
             detectTapGestures(onPress = {
                 coroutineScope {
                     pressed = true
                     val repeats = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                        repeatBackspace({ delay(it) }) { session.action(Action.BACKSPACE) }
+                        repeatBackspace({ delay(it) }) { erase() }
                     }
                     try {
                         tryAwaitRelease()

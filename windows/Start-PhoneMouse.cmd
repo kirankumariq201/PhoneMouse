@@ -16,7 +16,7 @@ if errorlevel 1 (
 "%PY%" -m unittest discover -b -s . -p test_receiver.py
 if errorlevel 1 goto fail
 echo.
-echo PhoneMouse   /   0.4 Wi-Fi touchpad
+echo PhoneMouse   /   0.5 Wi-Fi touchpad
 echo 1. Start touchpad + keyboard on a private network
 echo 2. Test SendInput locally
 echo 3. Exit
