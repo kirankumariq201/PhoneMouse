@@ -7,6 +7,7 @@ import textwrap
 import threading
 import time
 import tkinter as tk
+from pathlib import Path
 from tkinter import ttk
 
 from native import Mouse, install_stop_hotkey
@@ -34,7 +35,9 @@ class Desktop:
         self.status = tk.StringVar(root)
         self.clock = tk.StringVar(root)
         self.hint = tk.StringVar(root)
-        root.title("PhoneMouse  •  0.6")
+        root.title("Mouse Mobile  •  0.7")
+        self.mark = tk.PhotoImage(file=str(Path(__file__).with_name("mark.png")))
+        root.iconphoto(True, self.mark)
         root.configure(bg=BG)
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -42,7 +45,8 @@ class Desktop:
         shell.pack(fill="both", expand=True)
         header = tk.Frame(shell, bg=BG)
         header.pack(fill="x", pady=(0, 14))
-        tk.Label(header, text="PhoneMouse", bg=BG, fg=INK,
+        tk.Label(header, image=self.mark, bg=BG, bd=0).pack(side="left", padx=(0, 8))
+        tk.Label(header, text="Mouse Mobile", bg=BG, fg=INK,
                  font=("Segoe UI", 15, "bold")).pack(side="left")
         tk.Label(header, textvariable=self.status, bg=BG, fg=MINT,
                  font=("Segoe UI", 10, "bold")).pack(side="right")
@@ -129,7 +133,7 @@ class Desktop:
     def waiting(self, host, code, deadline):
         self.page("Pairing")
         self.deadline = deadline
-        self.label("Scan with PhoneMouse", INK, 14, True)
+        self.label("Scan with Mouse Mobile", INK, 14, True)
         self.label("Open the phone app, tap Scan QR and then Connect.")
         try:
             scale = 6 if self.root.winfo_screenheight() >= 800 else 4
@@ -149,7 +153,7 @@ class Desktop:
         self.page("Connected")
         self.label("Your phone is connected", INK, 15, True)
         self.label(self.mode + "    •    " + self.host, MINT, 10, True)
-        self.label("Keep PhoneMouse open on your phone. You can minimize this window.")
+        self.label("Keep Mouse Mobile open on your phone. You can minimize this window.")
         self.label("Check the active document and field before typing or using shortcuts.")
         self.button("Stop and disconnect", self.cancel, True)
 

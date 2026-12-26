@@ -47,7 +47,7 @@ internal fun PairingScreen(activity: ComponentActivity, model: PadModel) {
             onDismissRequest = { model.pendingScan = null },
             title = { Text("Connect to this laptop?") },
             text = {
-                Text("Check that ${scan.host} matches your PhoneMouse window. " +
+                Text("Check that ${scan.host} matches your Mouse Mobile window. " +
                     "Only connect to a laptop you control.")
             },
             confirmButton = {
@@ -111,7 +111,7 @@ private fun ScanScreen(activity: ComponentActivity, onScan: (Pairing) -> Unit, o
                 val qr = readQr(plane, frame.width, frame.height) ?: return@setAnalyzer
                 val pairing = parsePairing(qr)
                 ui.execute {
-                    if (pairing == null) cancel("Unrecognized QR. Scan the code in PhoneMouse on Windows.")
+                    if (pairing == null) cancel("Unrecognized QR. Scan the code in Mouse Mobile on Windows.")
                     else if (active.getAndSet(false)) onScan(pairing)
                 }
             } catch (_: RuntimeException) {
@@ -141,7 +141,7 @@ private fun ScanScreen(activity: ComponentActivity, onScan: (Pairing) -> Unit, o
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text("Scan your laptop", style = MaterialTheme.typography.headlineSmall)
-        Text("Fit the entire PhoneMouse QR inside the view. No photos are saved.",
+        Text("Fit the entire Mouse Mobile QR inside the view. No photos are saved.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         AndroidView(factory = { previewView }, modifier = Modifier.weight(1f).fillMaxWidth()
             .padding(vertical = 12.dp).clip(RoundedCornerShape(20.dp)))

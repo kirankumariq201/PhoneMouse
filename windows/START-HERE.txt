@@ -1,12 +1,12 @@
-PhoneMouse 0.6  |  Wi-Fi touchpad and keyboard
-===========================================
+Mouse Mobile 0.7  |  Edit Windows documents from your phone.
+===========================================================
 
 1. In Windows, right-click the ZIP and choose Extract All. Stop any old
    receiver first. Use your private home Wi-Fi or personal hotspot.
 
 PORTABLE WINDOWS VERSION (64-bit)
 
-   Open PhoneMouse.exe. Keep the _internal folder next to it. No Python
+   Open MouseMobile.exe. Keep the _internal folder next to it. No Python
    install is needed. This test build is unsigned. Keep Windows protection
    enabled. Use the source version if Windows blocks it.
    Pick the Wi-Fi IPv4 address. Select Touchpad + keyboard or Touchpad only.
@@ -18,8 +18,8 @@ PORTABLE WINDOWS VERSION (64-bit)
 PYTHON SOURCE VERSION
 
    Install Python 3.11 or 3.12 from python.org with Tcl/Tk.
-2. Double-click Start-PhoneMouse.cmd. It creates a local .venv and downloads
-   cryptography and its dependencies on first use. No admin mode required.
+2. Double-click Start-MouseMobile.cmd. It creates a local .venv and downloads
+   cryptography, segno and their dependencies on first use. No admin mode required.
    Keep Windows protection on. If blocked, inspect the code and use the
    manual steps in the GitHub README.
 3. Choose 5 for the QR window above. To use the terminal instead, choose
@@ -29,7 +29,7 @@ PYTHON SOURCE VERSION
 4. On your trusted private Wi-Fi, select the laptop Wi-Fi IPv4 address.
    To check it, run ipconfig and look under Wireless LAN adapter Wi-Fi.
    Allow only Private networks if Windows shows a firewall prompt.
-5. On the same Wi-Fi, open the matching PhoneMouse Android app. Enter the
+5. On the same Wi-Fi, open the matching Mouse Mobile Android app. Enter the
    laptop address and 8 groups of 4 characters. Keep the code private.
    The code expires after 5 minutes or after one connected session.
 6. After connecting, slide one finger on the pad. Tap for left click,

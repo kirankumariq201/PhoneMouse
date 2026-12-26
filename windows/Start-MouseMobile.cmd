@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
-    echo Setting up PhoneMouse in this folder. No administrator access is needed.
+    echo Setting up Mouse Mobile in this folder. No administrator access is needed.
     python -m venv .venv
     if errorlevel 1 goto fail
 )
@@ -16,7 +16,7 @@ if errorlevel 1 (
 "%PY%" -m unittest discover -b -s . -p test_receiver.py
 if errorlevel 1 goto fail
 echo.
-echo PhoneMouse   /   0.6 Wi-Fi touchpad
+echo Mouse Mobile   /   0.7 Wi-Fi touchpad
 echo 5. Open QR pairing window
 echo 1. Start touchpad + keyboard on a private network
 echo 2. Test SendInput locally

@@ -24,6 +24,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.colorResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -185,18 +189,11 @@ class MainActivity : ComponentActivity() {
 internal fun Header(connected: Boolean, busy: Boolean) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(32.dp).background(colors.primary, RoundedCornerShape(10.dp))) {
-            val p = Path().apply {
-                moveTo(size.width * .28f, size.height * .2f)
-                lineTo(size.width * .8f, size.height * .52f)
-                lineTo(size.width * .57f, size.height * .59f)
-                lineTo(size.width * .48f, size.height * .82f)
-                close()
-            }
-            drawPath(p, colors.onPrimary)
-        }
+        Image(painterResource(R.drawable.ic_launcher), contentDescription = null,
+            modifier = Modifier.size(38.dp).background(colorResource(R.color.mark_background), RoundedCornerShape(10.dp)))
         Spacer(Modifier.width(10.dp))
-        Text("PhoneMouse", fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, fontSize = 19.sp,
+            modifier = Modifier.weight(1f))
         Box(Modifier.size(8.dp).background(if (connected) colors.primary else colors.outline, CircleShape))
         Spacer(Modifier.width(7.dp))
         Text(if (connected) "Connected" else if (busy) "Pairing" else "Offline",
@@ -217,7 +214,7 @@ internal fun PairForm(
         Text("Pair your laptop", style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
         Spacer(Modifier.height(10.dp))
-        Text("Use the same private Wi-Fi or hotspot. Start PhoneMouse on your laptop.",
+        Text("Open Mouse Mobile on your laptop. Use the same private Wi-Fi or hotspot.",
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(18.dp))
         Button(onClick = scan, enabled = !busy,
@@ -282,7 +279,7 @@ internal fun PairForm(
             Text(if (busy) "Cancel pairing" else "Connect", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(18.dp))
-        Text("PhoneMouse 0.6 • Leaving the app ends the session.",
+        Text("Mouse Mobile 0.7 • Leaving the app ends the session.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     }
 }

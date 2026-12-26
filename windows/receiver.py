@@ -1,4 +1,4 @@
-"""A single, foreground, touchpad PhoneMouse session over TLS."""
+"""One foreground Mouse Mobile session over TLS."""
 import argparse
 import base64
 from dataclasses import dataclass
@@ -64,7 +64,7 @@ def tls_material(directory, host):
     from cryptography.x509.oid import NameOID
 
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PhoneMouse")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Mouse Mobile")])
     now = datetime.now(timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
@@ -87,7 +87,7 @@ def tls_material(directory, host):
 
 
 def new_session(host):
-    with tempfile.TemporaryDirectory(prefix="phonemouse-") as directory:
+    with tempfile.TemporaryDirectory(prefix="mouse-mobile-") as directory:
         context, pin = tls_material(directory, host)
     return context, pin, base64.b32encode(secrets.token_bytes(5)).decode("ascii")
 
@@ -250,7 +250,7 @@ def handle(conn, token, move, stop, paired, deadline, action=None, type_text=Non
     if notify:
         notify("connected")
     else:
-        print("Connected. PhoneMouse 0.6 is ready.", flush=True)
+        print("Connected. Mouse Mobile 0.7 is ready.", flush=True)
     last, limit = 0, RateLimit()
     discrete = RateLimit(12., 18.)
     characters = RateLimit(512., 192.)
@@ -323,7 +323,7 @@ def serve(host, stop, move, action, type_text=None, foreground=None, notify=None
         else:
             print(f"\nLaptop IPv4    {host}  (TCP {PORT})")
             print("Pairing allows mouse gestures and Copy, Paste, Delete and Backspace.")
-            print("PhoneMouse 0.6 keyboard enabled. Focus a document before tapping Keyboard." if type_text else
+            print("Mouse Mobile 0.7 keyboard enabled. Focus a document before tapping Keyboard." if type_text else
                   "Mobile typing disabled for this session.")
             print("Pairing code   " + " ".join(textwrap.wrap(pin + token, 4)))
             print("Keep this code private. It expires in 5 minutes or after one session.")
@@ -394,7 +394,7 @@ def main():
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError, EOFError) as error:
-        parser.exit(1, f"PhoneMouse error: {error}\n")
+        parser.exit(1, f"Mouse Mobile error: {error}\n")
     print("Receiver stopped.")
 
 

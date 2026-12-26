@@ -27,32 +27,34 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: pyinstaller==6.22.3
           if ($LASTEXITCODE -ne 0) { throw "Packaging dependency failed" }
-          python -m PyInstaller --clean --noconfirm --onedir --noupx --windowed --name PhoneMouse desktop.py
+          python -m PyInstaller --clean --noconfirm --onedir --noupx --windowed --name MouseMobile --icon mouse-mobile.ico --add-data "mark.png:." desktop.py
           if ($LASTEXITCODE -ne 0) { throw "Packaging failed" }
-          Copy-Item START-HERE.txt dist/PhoneMouse/
+          Copy-Item START-HERE.txt dist/MouseMobile/
       - name: Launch the packaged app and verify the QR panel without controlling the desktop
-        working-directory: windows/dist/PhoneMouse
+        working-directory: windows/dist/MouseMobile
         run: |
-          $app = Start-Process -FilePath .\PhoneMouse.exe -ArgumentList '--self-test' -PassThru
+          $app = Start-Process -FilePath .\MouseMobile.exe -ArgumentList '--self-test' -PassThru
           if (-not $app.WaitForExit(45000)) {
             $app.Kill()
             throw 'Desktop self-test timed out'
           }
           if ($app.ExitCode -ne 0) { throw "Desktop self-test failed with exit code $($app.ExitCode)" }
-          Get-FileHash PhoneMouse.exe -Algorithm SHA256 | Format-List
+          Get-FileHash MouseMobile.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: PhoneMouse-Windows-Portable
-          path: windows/dist/PhoneMouse/
+          name: MouseMobile-Windows-Portable
+          path: windows/dist/MouseMobile/
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: PhoneMouse-Windows
+          name: MouseMobile-Windows
           path: |
             windows/*.py
             windows/*.cmd
             windows/requirements.txt
+            windows/mark.png
+            windows/mouse-mobile.ico
             windows/START-HERE.txt
           if-no-files-found: error
           retention-days: 14
