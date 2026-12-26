@@ -1,15 +1,17 @@
 # PhoneMouse
 
-Move your Windows cursor by sliding one finger across your Android phone. This first Wi-Fi test build includes a touchpad, a pointer speed slider and a test button. Clicks, scrolling and air mouse are still in development.
+Use your Android phone as a touchpad over private Wi-Fi or a personal hotspot. PhoneMouse 0.3 supports taps, vertical scrolling, dragging and four editing shortcuts.
+
+**Upgrading from 0.2? Update both devices.** Stop the old receiver with **Ctrl+C**. Extract the new Windows ZIP into a fresh folder. Open the new `Start-PhoneMouse.cmd` and check that its menu says **0.3 Wi-Fi touchpad**. Install the new APK on the phone. If Android reports a signing conflict, uninstall only the old PhoneMouse debug app before installing the new build. Pair with a fresh code.
 
 ## Downloads
 
 **Sign in to GitHub in your browser on each device before tapping its link.** These two ZIPs contain the files for the test. **Code → Download ZIP** gives you the source project instead.
 
-| Device | Download v0.2 | File to open after extraction |
+| Device | Download v0.3 | File to open after extraction |
 | --- | --- | --- |
-| Windows laptop | [Download Windows receiver ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51879743915/artifacts/17885420677) | `Start-PhoneMouse.cmd` |
-| Android phone | [Download Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51880340085/artifacts/17885821349) | `app-debug.apk` |
+| Windows laptop | [Download Windows receiver ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51910844576/artifacts/17897761838) | `Start-PhoneMouse.cmd` |
+| Android phone | [Download Android app ZIP](https://github.com/kirankumariq201/PhoneMouse/actions/runs/51910844512/artifacts/17897466836) | `app-debug.apk` |
 
 These GitHub Actions downloads expire on **9 January 2027**. If a link fails, check that you are signed in, then see [How to get a fresh download](#how-to-get-a-fresh-download).
 
@@ -46,10 +48,24 @@ Use a Windows PC with Python 3.11 or 3.12 and an Android 10+ phone. Connect both
 | **Pairing code** | All eight groups of four characters, 32 total. Spaces are optional. The code uses A–Z and digits 2–7. Use **Show** to check it privately. |
 
 1. Tap **Connect**. Wait for **Connected** on both devices.
-2. Put the laptop pointer near the middle. On the phone, tap **Test move →** once. The laptop pointer should move right. Slide one finger on the large pad, then adjust **Pointer speed**.
+2. Open a blank Notepad document on Windows. Type a few practice words on the laptop. Slide one finger on the large pad and try the gestures below. Adjust **Speed** to taste.
 3. Tap **Disconnect** to finish. For an emergency stop, press **Ctrl+C** in the Windows receiver window, or **Ctrl+Alt+F10** if the window confirms that shortcut is active.
 
-Each code expires after five minutes of waiting, five unsuccessful connections or one connected session. Switching apps, locking or rotating the phone may end the session. For a new code, stop any running receiver and repeat step 3.
+Each code expires after five minutes of waiting, five unsuccessful connections or one connected session. Switching away from PhoneMouse or locking the phone can end the session. Rotation should keep the connection and release any active drag. For a new code, stop any running receiver and repeat step 3.
+
+## Touchpad controls
+
+| To do this | Use the touchpad |
+| --- | --- |
+| Move the pointer | Slide one finger |
+| Left click | Tap once or press **Left click** |
+| Double-click | Tap twice quickly in the same spot |
+| Right click | Tap with two fingers together or press **Right click** |
+| Scroll down or up | Slide two fingers up or down |
+| Drag and drop | Hold one finger still for about half a second, slide, then lift |
+| Change orientation | Turn the phone with auto-rotate enabled or tap **Rotate**. Tap **Auto** to follow your phone settings again. |
+
+Find the four shortcuts in the lower right in portrait and in the right panel in landscape. **Copy** sends Ctrl+C, **Paste** sends Ctrl+V, **Delete** sends the dedicated Delete key and **⌫** sends Backspace. These operate on the active Windows window. Your Windows clipboard stays on the PC. Release physical Ctrl, Alt, Shift and Windows keys before using shortcuts. Start with practice text in Notepad because Delete can remove a selected file in Explorer.
 
 ### How to get a fresh download
 
@@ -95,7 +111,7 @@ The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. To use **Run*
 - Runtime traffic is a direct TLS connection over local TCP port 5050. The app requests network access for this connection. There is no account, advertising, analytics, camera access or cloud relay. First-time builds and dependency setup require internet access.
 - Pairing is manual. A short-lived session code authenticates the laptop certificate and the phone holding the code. No device identity or pairing database is retained. Anyone with the current code and network access can try to pair. Keep it private.
 - The receiver runs in the foreground. It limits frame size, movement range, message rate, authentication attempts and idle time. It accepts a single session. A local peer could exhaust the pairing attempts. This prototype has not had an independent security review.
-- The phone keeps the screen on while connected. No service starts at boot. Full mouse buttons, scrolling, air mouse, discovery, reconnection, Bluetooth and USB modes remain future work.
+- The phone keeps the screen on while connected. No service starts at boot. Air mouse, discovery, reconnection, Bluetooth and USB modes remain future work.
 - To remove, close the receiver, delete its folder including `.venv`, uninstall the Android app and remove only any firewall exception you added exclusively for this test.
 
 See [protocol and test plan](TESTING.md) for validation details and the hardware checklist.
