@@ -258,6 +258,8 @@ internal fun TypingPanel(client: Session, close: () -> Unit) {
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 2.dp)) {
         val compact = maxHeight < 260.dp
+        val showStatus = maxHeight >= 186.dp
+        val short = maxHeight < 164.dp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             if (!compact) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -272,7 +274,7 @@ internal fun TypingPanel(client: Session, close: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium, color = color.onSurfaceVariant)
                 }
             }
-            if (!compact || maxHeight >= 186.dp) {
+            if (showStatus) {
                 Text(when {
                     message.isNotEmpty() -> message
                     pending -> "Waiting for Windows…"
@@ -293,7 +295,6 @@ internal fun TypingPanel(client: Session, close: () -> Unit) {
                 }
                 TextButton(onClick = exit, enabled = !pending, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Close") }
             }
-            val short = maxHeight < 164.dp
             val beforeEdit = { draft || field.flush(true) }
             if (!short) EditStrip(client, ready, beforeEdit)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
