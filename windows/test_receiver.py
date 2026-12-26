@@ -1,0 +1,124 @@
+import base64
+import ctypes
+import hashlib
+import os
+import socket
+import ssl
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+from native import Input, Mouse
+from receiver import (Frames, RateLimit, authenticated, handle, local_address,
+                      new_session, parse_command)
+
+
+class ProtocolTests(unittest.TestCase):
+    def test_auth(self):
+        self.assertTrue(authenticated({"type": "auth", "token": "a"}, "a"))
+        for value in ("b", 3, None, ["a"], True):
+            self.assertFalse(authenticated({"type": "auth", "token": value}, "a"))
+
+    def test_commands(self):
+        valid = {"type":"move", "seq":2, "dx":30, "dy":-20}
+        self.assertEqual(parse_command(valid, 1), (2, (30, -20)))
+        self.assertEqual(parse_command({"type":"ping", "seq":3}, 2), (3, None))
+        for field in [{"dx":201}, {"dy":-201}, {"dx":True}, {"dx":0.2}, {"seq":0},
+                      {"seq":1}, {"seq":2**63}, {"seq":True}, {"type":"click"}, {"extra":1}]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                parse_command(valid | field, 1)
+
+    def test_bind(self):
+        for ip in ("192.168.1.4", "127.0.0.1", "10.2.3.4", "172.31.1.1"):
+            self.assertEqual(local_address(ip), ip)
+        for addr in ("0.0.0.0", "8.8.8.8", "169.254.1.2", "172.32.0.1", "example.com"):
+            with self.assertRaises(ValueError):
+                local_address(addr)
+
+    def test_frame_limits_duplicates_and_utf8(self):
+        for line in [b"x"*513, b"[]\n", b'{"a":1,"a":2}\n', b'\xff\n', b'{}\r'*200+b'\n']:
+            fake = Mock()
+            fake.recv.return_value = line
+            with self.assertRaises(ValueError):
+                Frames(fake, threading.Event()).read()
+
+    def test_fragmented_stream(self):
+        fake = Mock()
+        fake.recv.side_effect = [b'{"', b'x":1}\n{"y":2}\n']
+        frames = Frames(fake, threading.Event())
+        self.assertEqual(frames.read(), {"x":1})
+        self.assertEqual(frames.read(), {"y":2})
+
+    def test_no_movement_if_expired_stopped_or_wrong_code(self):
+        for expired, stopped, key in ((True, False, "a"), (False, True, "a"), (False, False, "z")):
+            fake, mover = Mock(), Mock()
+            fake.recv.return_value = b'{"type":"auth","token":"a"}\n{"type":"move","seq":1,"dx":1,"dy":1}\n'
+            stop, paired = threading.Event(), threading.Event()
+            if stopped:
+                stop.set()
+            with self.assertRaises((TimeoutError, ValueError)):
+                handle(fake, key, mover, stop, paired, time.monotonic() + (-1 if expired else 1))
+            mover.assert_not_called()
+            self.assertFalse(paired.is_set())
+
+    @patch("receiver.time.monotonic", return_value=0)
+    def test_rate_limit(self, clock):
+        limit = RateLimit()
+        for _ in range(24):
+            limit.take()
+        with self.assertRaises(ValueError):
+            limit.take()
+        clock.return_value = 0.01
+        limit.take()
+
+    @unittest.skipUnless(os.name == "nt", "Native Windows ABI")
+    def test_windows_sendinput_without_moving_cursor(self):
+        self.assertEqual(ctypes.sizeof(Input), 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
+        mouse = Mouse()
+        recorded = []
+        def capture(count, pointer, size):
+            event = ctypes.cast(pointer, ctypes.POINTER(Input)).contents
+            recorded.append((count, event.type, event.mouse.dx, event.mouse.dy, event.mouse.dwFlags))
+            return 1
+        mouse.send = capture
+        mouse.move(-12, 30)
+        self.assertEqual(recorded, [(1, 0, -12, 30, 1)])
+
+    def test_tls_and_replay_rejection(self):
+        calls, errors = [], []
+        ctx, pin, token = new_session("127.0.0.1")
+        self.assertEqual((len(pin), len(token)), (24, 8))
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            server.listen(1)
+            def run():
+                try:
+                    raw, _ = server.accept()
+                    with raw, ctx.wrap_socket(raw, server_side=True) as conn:
+                        handle(conn, token, lambda x,y:calls.append((x,y)), threading.Event(),
+                               threading.Event(), time.monotonic()+5)
+                except (ValueError, EOFError, OSError) as error:
+                    errors.append(error)
+            thread = threading.Thread(target=run, daemon=True)
+            thread.start()
+            client_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            client_ctx.check_hostname = False
+            client_ctx.verify_mode = ssl.CERT_NONE  # Pin the fixture certificate below.
+            with socket.create_connection(server.getsockname(), timeout=3) as raw:
+                with client_ctx.wrap_socket(raw, server_hostname="127.0.0.1") as client:
+                    digest = hashlib.sha256(client.getpeercert(binary_form=True)).digest()
+                    self.assertEqual(base64.b32encode(digest[:15]).decode(), pin)
+                    client.sendall(b'{"type":"auth","token":"' + token.encode() + b'"}\n')
+                    self.assertEqual(client.recv(128), b'{"status":"ok"}\n')
+                    payload = b'{"type":"move","seq":1,"dx":20,"dy":-10}\n'
+                    client.sendall(payload + payload)
+                    self.assertEqual(client.recv(128), b'')
+            thread.join(3)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(calls, [(20, -10)])
+            self.assertIsInstance(errors[0], ValueError)
+
+
+if __name__ == "__main__":
+    unittest.main()

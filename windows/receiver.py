@@ -1,0 +1,252 @@
+"""A single, foreground, movement-only PhoneMouse session over TLS."""
+import argparse
+import base64
+import hmac
+import ipaddress
+import json
+import os
+import secrets
+import socket
+import ssl
+import tempfile
+import textwrap
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from threading import Event
+
+from native import Mouse, install_stop_hotkey
+
+PORT = 5050
+MAX_LINE = 512
+PAIR_SECONDS = 300
+MAX_ATTEMPTS = 5
+PRIVATE = tuple(ipaddress.IPv4Network(x) for x in
+                ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
+def local_address(value):
+    ip = ipaddress.IPv4Address(value)
+    if ip.is_loopback or any(ip in network for network in PRIVATE):
+        return str(ip)
+    raise ValueError("Use a private IPv4 address or 127.0.0.1")
+
+
+def choose_address():
+    candidates = []
+    for _, _, _, _, addr in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+        ip = ipaddress.IPv4Address(addr[0])
+        if any(ip in network for network in PRIVATE) and str(ip) not in candidates:
+            candidates.append(str(ip))
+    print("Choose the Wi-Fi IPv4 address for your trusted private network.")
+    for index, address in enumerate(candidates, 1):
+        print(f"  {index}. {address}")
+    print("If unsure, use ipconfig and look under Wireless LAN adapter Wi-Fi.")
+    choice = input("Enter list number or type the IPv4 address (Enter cancels): ").strip()
+    if not choice:
+        raise SystemExit(0)
+    if choice.isdigit() and 1 <= int(choice) <= len(candidates):
+        return candidates[int(choice) - 1]
+    return local_address(choice)
+
+
+def tls_material(directory, host):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PhoneMouse")])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5))
+            .not_valid_after(now + timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(host))]),
+                           critical=False)
+            .sign(key, hashes.SHA256()))
+    cert_path, key_path = Path(directory) / "cert.pem", Path(directory) / "key.pem"
+    password = secrets.token_bytes(32).hex().encode("ascii")
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.BestAvailableEncryption(password)))
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert_path, key_path, password=password)
+    # 120-bit certificate pin, checked on the phone before sending the secret.
+    return ctx, base64.b32encode(cert.fingerprint(hashes.SHA256())[:15]).decode("ascii")
+
+
+def new_session(host):
+    with tempfile.TemporaryDirectory(prefix="phonemouse-") as directory:
+        context, pin = tls_material(directory, host)
+    return context, pin, base64.b32encode(secrets.token_bytes(5)).decode("ascii")
+
+
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate field")
+        result[key] = value
+    return result
+
+
+class Frames:
+    def __init__(self, conn, stop):
+        self.conn, self.stop, self.buffer = conn, stop, b""
+
+    def read(self, seconds=4):
+        deadline = time.monotonic() + seconds
+        while b"\n" not in self.buffer:
+            remaining = deadline - time.monotonic()
+            if self.stop.is_set() or remaining <= 0:
+                raise TimeoutError("Frame deadline")
+            if len(self.buffer) > MAX_LINE:
+                raise ValueError("Frame size")
+            self.conn.settimeout(min(remaining, 0.25))
+            try:
+                chunk = self.conn.recv(1024)
+            except socket.timeout:
+                continue
+            if not chunk:
+                raise EOFError()
+            self.buffer += chunk
+        line, self.buffer = self.buffer.split(b"\n", 1)
+        if not line or len(line) > MAX_LINE:
+            raise ValueError("Frame size")
+        value = json.loads(line.decode("utf-8"), object_pairs_hook=unique_keys)
+        if type(value) is not dict:
+            raise ValueError("Expected object")
+        return value
+
+
+def authenticated(frame, token):
+    return (set(frame) == {"type", "token"} and frame["type"] == "auth"
+            and type(frame["token"]) is str
+            and hmac.compare_digest(frame["token"].encode(), token.encode()))
+
+
+def parse_command(frame, last):
+    seq = frame.get("seq")
+    if type(seq) is not int or not last < seq < 2**63:
+        raise ValueError("Invalid sequence")
+    if frame.get("type") == "ping" and set(frame) == {"type", "seq"}:
+        return seq, None
+    if frame.get("type") != "move" or set(frame) != {"type", "seq", "dx", "dy"}:
+        raise ValueError("Unknown command")
+    dx, dy = frame["dx"], frame["dy"]
+    if type(dx) is not int or type(dy) is not int or max(abs(dx), abs(dy)) > 200:
+        raise ValueError("Invalid movement")
+    return seq, (dx, dy)
+
+
+class RateLimit:
+    def __init__(self):
+        self.allowance = 24.0
+        self.previous = time.monotonic()
+
+    def take(self):
+        now = time.monotonic()
+        self.allowance = min(24., self.allowance + (now - self.previous) * 120.)
+        self.previous = now
+        if self.allowance < 1:
+            raise ValueError("Rate limit")
+        self.allowance -= 1
+
+
+def handle(conn, token, move, stop, paired, deadline):
+    frames = Frames(conn, stop)
+    auth = frames.read(min(4, deadline - time.monotonic()))
+    if stop.is_set() or time.monotonic() >= deadline or not authenticated(auth, token):
+        raise ValueError("Authorization failed")
+    paired.set()
+    conn.sendall(b'{"status":"ok"}\n')
+    print("Connected. Movement enabled.", flush=True)
+    last, limit = 0, RateLimit()
+    while not stop.is_set():
+        frame = frames.read()
+        limit.take()
+        last, movement = parse_command(frame, last)
+        if stop.is_set():
+            return
+        if movement is not None:
+            move(*movement)
+        else:
+            conn.sendall(b'{"status":"pong"}\n')
+
+
+def serve(host, stop, move):
+    context, pin, token = new_session(host)
+    paired = Event()
+    with socket.socket() as server:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        server.bind((host, PORT))
+        server.listen(1)
+        server.settimeout(0.25)
+        print(f"\nLaptop IPv4    {host}  (TCP {PORT})")
+        print("Pairing code   " + " ".join(textwrap.wrap(pin + token, 4)))
+        print("Keep this code private. It expires in 5 minutes or after one session.")
+        print("Waiting for your phone. Ctrl+C in this window stops the receiver.", flush=True)
+        deadline = time.monotonic() + PAIR_SECONDS
+        attempts = 0
+        while not stop.is_set() and attempts < MAX_ATTEMPTS and time.monotonic() < deadline:
+            try:
+                raw, address = server.accept()
+            except socket.timeout:
+                continue
+            try:
+                with raw:
+                    local_address(address[0])
+                    raw.settimeout(4)
+                    with context.wrap_socket(raw, server_side=True) as conn:
+                        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                        handle(conn, token, move, stop, paired, deadline)
+            except (OSError, EOFError, ValueError, RecursionError) as error:
+                if paired.is_set():
+                    if isinstance(error, OSError) and str(error).startswith("Windows rejected"):
+                        print(error)
+                    print("Session ended. The pairing code is no longer valid.")
+                    return
+                attempts += 1
+                print(f"Pairing unsuccessful. {MAX_ATTEMPTS-attempts} attempts left.", flush=True)
+        if not stop.is_set():
+            print("Pairing window closed. Restart for a new code.")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--host", default="127.0.0.1", help="Specific private IPv4 address")
+    mode.add_argument("--choose", action="store_true", help="Select a private network adapter")
+    mode.add_argument("--test-mouse", action="store_true", help="Run one local movement test")
+    args = parser.parse_args()
+    if os.name != "nt":
+        parser.error("The receiver must run on Windows.")
+    try:
+        mouse = Mouse()
+        if args.test_mouse:
+            print("Put the cursor near the middle. Moving right in two seconds.")
+            time.sleep(2)
+            mouse.move(120, 0)
+            print("SendInput accepted one movement. Check that you saw the cursor move.")
+            return
+        host = choose_address() if args.choose else local_address(args.host)
+        stop = Event()
+        if install_stop_hotkey(stop):
+            print("Emergency stop from the desktop: Ctrl+Alt+F10")
+        else:
+            print("Global stop shortcut unavailable. Use Ctrl+C in this window.")
+        serve(host, stop, mouse.move)
+    except KeyboardInterrupt:
+        pass
+    except (ValueError, OSError, ImportError, EOFError) as error:
+        parser.exit(1, f"PhoneMouse error: {error}\n")
+    print("Receiver stopped.")
+
+
+if __name__ == "__main__":
+    main()

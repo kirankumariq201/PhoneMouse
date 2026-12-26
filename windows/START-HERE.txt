@@ -1,0 +1,24 @@
+PhoneMouse 0.2  |  Movement-only Wi-Fi test
+===========================================
+
+1. In Windows, extract this entire ZIP. Keep these files together. Stop any
+   old receiver.py with Ctrl+C. Use Python 3.11 or 3.12 from python.org.
+2. Double-click Start-PhoneMouse.cmd. It creates a local .venv and downloads
+   cryptography and its dependencies on first use. No admin mode required.
+   Keep Windows protection on. If blocked, inspect the code and use the
+   manual steps in the GitHub README.
+3. Choose 2 to run a local SendInput test. Keep the cursor near the centre
+   and watch for one rightward move. Open the launcher again and choose 1.
+4. On your trusted private Wi-Fi, select the laptop Wi-Fi IPv4 address.
+   To check it, run ipconfig and look under Wireless LAN adapter Wi-Fi.
+   Allow only Private networks if Windows shows a firewall prompt.
+5. On the same Wi-Fi, open the matching PhoneMouse Android app. Enter the
+   laptop address and 8 groups of 4 characters. Keep the code private.
+   The code expires after 5 minutes or after one connected session.
+6. Tap Connect and slide one finger on the pad. The phone can move the
+   cursor only. Tap Disconnect to stop. Launch again for a fresh code.
+
+Stop with Ctrl+C in the receiver window or Ctrl+Alt+F10 when listed.
+If you see "Waiting for your phone" this is expected until pairing.
+Switching away from the phone app ends the session. An interruption may
+take up to a few seconds to detect. Never use port forwarding or public Wi-Fi.
