@@ -7,23 +7,26 @@ if not exist ".venv\Scripts\python.exe" (
     if errorlevel 1 goto fail
 )
 set "PY=.venv\Scripts\python.exe"
-"%PY%" -c "import cryptography" >nul 2>&1
+"%PY%" -c "import cryptography, segno" >nul 2>&1
 if errorlevel 1 (
-    echo Downloading the free cryptography dependency from PyPI for first use...
+    echo Downloading the free receiver dependencies from PyPI for first use...
     "%PY%" -m pip install --disable-pip-version-check --only-binary=:all: -r requirements.txt
     if errorlevel 1 goto fail
 )
 "%PY%" -m unittest discover -b -s . -p test_receiver.py
 if errorlevel 1 goto fail
 echo.
-echo PhoneMouse   /   0.5 Wi-Fi touchpad
+echo PhoneMouse   /   0.6 Wi-Fi touchpad
+echo 5. Open QR pairing window
 echo 1. Start touchpad + keyboard on a private network
 echo 2. Test SendInput locally
 echo 3. Exit
 echo 4. Start touchpad + four shortcuts only
-choice /c 1234 /n /m "Choose 1, 2, 3 or 4: "
-if errorlevel 5 goto fail
-if errorlevel 4 (
+choice /c 12345 /n /m "Choose 5 for QR, or 1, 2, 3 or 4: "
+if errorlevel 6 goto fail
+if errorlevel 5 (
+    "%PY%" desktop.py
+) else if errorlevel 4 (
     "%PY%" receiver.py --choose
 ) else if errorlevel 3 (
     exit /b 0

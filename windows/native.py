@@ -127,7 +127,7 @@ class Mouse:
             raise ValueError("Unsupported action")
 
 
-def install_stop_hotkey(stop):
+def install_stop_hotkey(stop, repeat=False):
     """Register one local shortcut for the lifetime of the receiver process."""
     ready, registered = Event(), Event()
 
@@ -144,7 +144,8 @@ def install_stop_hotkey(stop):
             while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
                 if msg.message == 0x0312 and msg.wParam == 1:
                     stop.set()
-                    break
+                    if not repeat:
+                        break
         finally:
             user.UnregisterHotKey(None, 1)
 

@@ -1,13 +1,29 @@
-PhoneMouse 0.5  |  Wi-Fi touchpad and keyboard
+PhoneMouse 0.6  |  Wi-Fi touchpad and keyboard
 ===========================================
 
-1. In Windows, extract this entire ZIP. Keep these files together. Stop any
-   old receiver.py with Ctrl+C. Use Python 3.11 or 3.12 from python.org.
+1. In Windows, right-click the ZIP and choose Extract All. Stop any old
+   receiver first. Use your private home Wi-Fi or personal hotspot.
+
+PORTABLE WINDOWS VERSION (64-bit)
+
+   Open PhoneMouse.exe. Keep the _internal folder next to it. No Python
+   install is needed. This test build is unsigned. Keep Windows protection
+   enabled. Use the source version if Windows blocks it.
+   Pick the Wi-Fi IPv4 address. Select Touchpad + keyboard or Touchpad only.
+   On the phone tap Scan QR, allow the camera while using the app, aim at
+   your own laptop and tap Connect. Manual pairing works without camera
+   permission. Keep the QR and code private. Go to step 6.
+   Use Stop and disconnect, close the app or use Ctrl+Alt+F10 when shown.
+
+PYTHON SOURCE VERSION
+
+   Install Python 3.11 or 3.12 from python.org with Tcl/Tk.
 2. Double-click Start-PhoneMouse.cmd. It creates a local .venv and downloads
    cryptography and its dependencies on first use. No admin mode required.
    Keep Windows protection on. If blocked, inspect the code and use the
    manual steps in the GitHub README.
-3. Choose 2 to run a local SendInput test. Keep the cursor near the centre
+3. Choose 5 for the QR window above. To use the terminal instead, choose
+   2 to run a local SendInput test. Keep the cursor near the centre
    and watch for one rightward move. Reopen and choose 1 for touchpad
    and typing, or 4 for touchpad and the four editing shortcuts only.
 4. On your trusted private Wi-Fi, select the laptop Wi-Fi IPv4 address.
@@ -16,7 +32,7 @@ PhoneMouse 0.5  |  Wi-Fi touchpad and keyboard
 5. On the same Wi-Fi, open the matching PhoneMouse Android app. Enter the
    laptop address and 8 groups of 4 characters. Keep the code private.
    The code expires after 5 minutes or after one connected session.
-6. Tap Connect and slide one finger on the pad. Tap for left click,
+6. After connecting, slide one finger on the pad. Tap for left click,
    tap twice for double-click, tap with two fingers for right click.
    Slide two fingers to scroll. Hold still then drag and lift to drop.
    Copy, Paste, Delete and Backspace go to the active Windows app.

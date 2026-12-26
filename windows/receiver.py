@@ -34,12 +34,17 @@ def local_address(value):
     raise ValueError("Use a private IPv4 address or 127.0.0.1")
 
 
-def choose_address():
+def private_addresses():
     candidates = []
     for _, _, _, _, addr in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
         ip = ipaddress.IPv4Address(addr[0])
         if any(ip in network for network in PRIVATE) and str(ip) not in candidates:
             candidates.append(str(ip))
+    return candidates
+
+
+def choose_address():
+    candidates = private_addresses()
     print("Choose the Wi-Fi IPv4 address for your trusted private network.")
     for index, address in enumerate(candidates, 1):
         print(f"  {index}. {address}")
@@ -227,7 +232,8 @@ class RateLimit:
         self.allowance -= amount
 
 
-def handle(conn, token, move, stop, paired, deadline, action=None, type_text=None, foreground=None):
+def handle(conn, token, move, stop, paired, deadline, action=None, type_text=None, foreground=None,
+           notify=None):
     frames = Frames(conn, stop)
     auth = frames.read(min(4, deadline - time.monotonic()))
     protocol = auth.get("protocol")
@@ -241,7 +247,10 @@ def handle(conn, token, move, stop, paired, deadline, action=None, type_text=Non
     paired.set()
     status = ("kbd5" if typing else protocol) if upgraded else "ok"
     conn.sendall((json.dumps({"status": status}, separators=(",", ":")) + "\n").encode("ascii"))
-    print("Connected. PhoneMouse 0.5 is ready.", flush=True)
+    if notify:
+        notify("connected")
+    else:
+        print("Connected. PhoneMouse 0.6 is ready.", flush=True)
     last, limit = 0, RateLimit()
     discrete = RateLimit(12., 18.)
     characters = RateLimit(512., 192.)
@@ -299,7 +308,7 @@ def handle(conn, token, move, stop, paired, deadline, action=None, type_text=Non
             action("up")
 
 
-def serve(host, stop, move, action, type_text=None, foreground=None):
+def serve(host, stop, move, action, type_text=None, foreground=None, notify=None):
     context, pin, token = new_session(host)
     paired = Event()
     with socket.socket() as server:
@@ -308,14 +317,17 @@ def serve(host, stop, move, action, type_text=None, foreground=None):
         server.bind((host, PORT))
         server.listen(1)
         server.settimeout(0.25)
-        print(f"\nLaptop IPv4    {host}  (TCP {PORT})")
-        print("Pairing allows mouse gestures and Copy, Paste, Delete and Backspace.")
-        print("PhoneMouse 0.5 keyboard enabled. Focus a document before tapping Keyboard." if type_text else
-              "Mobile typing disabled for this session.")
-        print("Pairing code   " + " ".join(textwrap.wrap(pin + token, 4)))
-        print("Keep this code private. It expires in 5 minutes or after one session.")
-        print("Waiting for your phone. Ctrl+C in this window stops the receiver.", flush=True)
         deadline = time.monotonic() + PAIR_SECONDS
+        if notify:
+            notify("waiting", host, pin + token, deadline)
+        else:
+            print(f"\nLaptop IPv4    {host}  (TCP {PORT})")
+            print("Pairing allows mouse gestures and Copy, Paste, Delete and Backspace.")
+            print("PhoneMouse 0.6 keyboard enabled. Focus a document before tapping Keyboard." if type_text else
+                  "Mobile typing disabled for this session.")
+            print("Pairing code   " + " ".join(textwrap.wrap(pin + token, 4)))
+            print("Keep this code private. It expires in 5 minutes or after one session.")
+            print("Waiting for your phone. Ctrl+C in this window stops the receiver.", flush=True)
         attempts = 0
         while not stop.is_set() and attempts < MAX_ATTEMPTS and time.monotonic() < deadline:
             try:
@@ -328,17 +340,29 @@ def serve(host, stop, move, action, type_text=None, foreground=None):
                     raw.settimeout(4)
                     with context.wrap_socket(raw, server_side=True) as conn:
                         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                        handle(conn, token, move, stop, paired, deadline, action, type_text, foreground)
+                        handle(conn, token, move, stop, paired, deadline, action, type_text, foreground,
+                               notify)
             except (OSError, EOFError, ValueError, RecursionError) as error:
                 if paired.is_set():
+                    if notify:
+                        notify("ended", "Windows blocked input. Use a normal desktop window." if
+                               isinstance(error, OSError) and str(error).startswith("Windows rejected")
+                               else "Session ended. Start a fresh pairing to reconnect.")
+                        return
                     if isinstance(error, OSError) and str(error).startswith("Windows rejected"):
                         print(error)
                     print("Session ended. The pairing code is no longer valid.")
                     return
                 attempts += 1
-                print(f"Pairing unsuccessful. {MAX_ATTEMPTS-attempts} attempts left.", flush=True)
+                if notify:
+                    notify("rejected", MAX_ATTEMPTS-attempts)
+                else:
+                    print(f"Pairing unsuccessful. {MAX_ATTEMPTS-attempts} attempts left.", flush=True)
         if not stop.is_set():
-            print("Pairing window closed. Restart for a new code.")
+            if notify:
+                notify("ended", "Pairing expired or attempts exhausted. Start again for a new code.")
+            else:
+                print("Pairing window closed. Restart for a new code.")
 
 
 def main():
