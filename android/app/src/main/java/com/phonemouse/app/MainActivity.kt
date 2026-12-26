@@ -265,6 +265,7 @@ private fun PairForm(
 private fun Controls(session: Session, model: PadModel, rotate: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
         val wide = maxWidth > maxHeight && maxWidth >= 500.dp
+        val panelHeight = (maxHeight * .42f).coerceAtMost(200.dp)
         if (wide) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -283,7 +284,7 @@ private fun Controls(session: Session, model: PadModel, rotate: () -> Unit) {
                 Connection(model, rotate)
                 TouchArea(session, model.speed, wide)
                 ClickBar(session)
-                Row(Modifier.fillMaxWidth().heightIn(max = (maxHeight * .42f).coerceAtMost(200.dp))
+                Row(Modifier.fillMaxWidth().heightIn(max = panelHeight)
                     .verticalScroll(rememberScrollState()).padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) {
